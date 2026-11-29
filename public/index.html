@@ -1478,22 +1478,67 @@ setInterval(function(){
     var b1=document.createElement('button'); b1.className='f-quick'; b1.id='f-q-gambar'; b1.textContent='🎨 Buat Gambar'; b1.onclick=openBuatGambar; bar.appendChild(b1);
     var b2=document.createElement('button'); b2.className='f-quick'; b2.id='f-q-edit'; b2.textContent='✏️ Edit Foto'; b2.onclick=openEditFoto; bar.appendChild(b2);
     var b3=document.createElement('button'); b3.className='f-quick'; b3.id='f-q-web'; b3.textContent='🌐 Ringkas Wikipedia'; b3.onclick=openCariWeb; bar.appendChild(b3);
+    var b4=document.createElement('button'); b4.className='f-quick'; b4.id='f-q-info'; b4.textContent='🔥 Info Terkini'; b4.onclick=openInfoTerkini; bar.appendChild(b4);
   }
 }, 1000);
 
+// --- 6. INFO TERKINI: pertanyaan siap kirim untuk data langsung ---
+function openInfoTerkini(){
+  var DAFTAR=[
+    ['🔥 Viral hari ini','Apa yang sedang viral di Indonesia hari ini?'],
+    ['📰 Berita terkini','Berita terkini hari ini'],
+    ['⚽ Skor Liga Inggris','Skor dan jadwal Liga Inggris terbaru'],
+    ['🏆 Klasemen Liga Inggris','Klasemen Liga Inggris'],
+    ['🇮🇩 Kabar Timnas','Berita terbaru Timnas Indonesia'],
+    ['🏀 Hasil NBA','Hasil pertandingan NBA terbaru'],
+    ['💱 Kurs dolar','Kurs dolar hari ini'],
+    ['📈 IHSG dan emas','Bagaimana IHSG dan harga emas hari ini?'],
+    ['🪙 Harga Bitcoin','Harga Bitcoin hari ini'],
+    ['☁️ Cuaca','Cuaca hari ini'],
+    ['🌋 Gempa terkini','Gempa terkini di Indonesia'],
+    ['🕌 Jadwal sholat','Jadwal sholat hari ini'],
+    ['📅 Libur nasional','Kapan hari libur nasional berikutnya?'],
+    ['🌫️ Kualitas udara','Bagaimana kualitas udara hari ini?']
+  ];
+  var ov=document.createElement('div'); ov.className='f-app-overlay';
+  var kotak=document.createElement('div'); kotak.className='f-app-popup'; kotak.style.cssText='max-width:400px !important;text-align:left';
+  kotak.innerHTML='<div style="font-size:28px;text-align:center">🔥</div><div style="font-weight:800;font-size:17px;margin:6px 0;text-align:center">Info Terkini</div><div style="font-size:12.5px;opacity:.75;margin-bottom:10px;text-align:center">Pilih topik, pertanyaan terisi otomatis. Tinggal kirim.</div>';
+  var wrap=document.createElement('div'); wrap.style.cssText='display:flex;flex-wrap:wrap;gap:6px;max-height:260px;overflow-y:auto';
+  DAFTAR.forEach(function(x){
+    var b=document.createElement('button'); b.type='button'; b.textContent=x[0];
+    b.style.cssText='padding:8px 11px;border-radius:99px;border:1px solid rgba(192,132,252,.5);background:rgba(255,255,255,.04);font-size:12.5px;color:inherit';
+    b.onclick=function(){
+      var inp=getInp(); if(!inp) return;
+      inp.value=x[1];
+      try{ inp.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){}
+      inp.focus(); ov.remove();
+    };
+    wrap.appendChild(b);
+  });
+  kotak.appendChild(wrap);
+  var tutup=document.createElement('button'); tutup.type='button'; tutup.textContent='Tutup';
+  tutup.style.cssText='width:100%;margin-top:12px;padding:10px;border-radius:12px;border:none;background:rgba(255,255,255,.08);color:inherit;font-weight:700';
+  tutup.onclick=function(){ ov.remove(); };
+  kotak.appendChild(tutup);
+  ov.appendChild(kotak); document.body.appendChild(ov);
+  ov.addEventListener('click',function(e){ if(e.target===ov) ov.remove(); });
+}
+
 // --- 5. CARI WEB REAL-TIME ---
 function openCariWeb(){
-  var SUMBER=[['wiki-id','📘 Wikipedia ID'],['wiki-en','🌍 Wikipedia EN'],['berita','📰 Berita'],['umum','🔎 Web umum']];
+  var SUMBER=[['wiki-id','📘 Wikipedia ID'],['wiki-en','🌍 Wikipedia EN'],['berita','📰 Berita'],['umum','🔎 Web umum'],['tren','🔥 Viral'],['olahraga','⚽ Olahraga'],['pasar','📈 Saham & Emas'],['kurs','💱 Kurs'],['kripto','🪙 Kripto'],['cuaca','☁️ Cuaca'],['gempa','🌋 Gempa'],['sholat','🕌 Sholat'],['libur','📅 Libur'],['udara','🌫️ Udara'],['media','🗞️ Antara & CNN'],['tekno','💻 Teknologi']];
+  var HINT={'wiki-id':'Kata kunci, contoh: jadwal Persib','tren':'Boleh kosong, atau topik: timnas','olahraga':'Contoh: premier league, klasemen la liga, nba','pasar':'Contoh: saham BBCA, emas, ihsg (boleh kosong)','kurs':'Contoh: 100 dolar (boleh kosong)','kripto':'Contoh: bitcoin (boleh kosong)','cuaca':'Nama kota (kosong = kota Anda)','gempa':'Boleh kosong','sholat':'Nama kota (kosong = kota Anda)','libur':'Boleh kosong','udara':'Nama kota (kosong = kota Anda)','media':'Contoh: banjir Jakarta (boleh kosong)','tekno':'Boleh kosong'};
+  var TANPA=['tren','pasar','kurs','kripto','cuaca','gempa','sholat','libur','udara','media','tekno'];
   var pilih='wiki-id';
   var ov=document.createElement('div'); ov.className='f-app-overlay';
   var kotak=document.createElement('div'); kotak.className='f-app-popup'; kotak.style.cssText='max-width:400px !important;text-align:left';
   kotak.innerHTML='<div style="font-size:28px;text-align:center">🌐</div><div style="font-weight:800;font-size:17px;margin:6px 0;text-align:center">Cari Info</div><div style="font-size:12.5px;opacity:.75;margin-bottom:10px;text-align:center">Pilih sumber, lalu tulis kata kunci.</div>';
-  var wrapSumber=document.createElement('div'); wrapSumber.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px';
+  var wrapSumber=document.createElement('div'); wrapSumber.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;max-height:130px;overflow-y:auto';
   var tombolSumber=[];
   SUMBER.forEach(function(x){
     var b=document.createElement('button'); b.type='button'; b.textContent=x[1]; b.setAttribute('data-s',x[0]);
     b.style.cssText='padding:7px 10px;border-radius:99px;border:1px solid rgba(192,132,252,.5);background:rgba(255,255,255,.04);font-size:12.5px;color:inherit';
-    b.onclick=function(){ pilih=x[0]; tombolSumber.forEach(function(t){ t.style.background='rgba(255,255,255,.04)'; }); b.style.background='rgba(168,85,247,.35)'; };
+    b.onclick=function(){ pilih=x[0]; tombolSumber.forEach(function(t){ t.style.background='rgba(255,255,255,.04)'; }); b.style.background='rgba(168,85,247,.35)'; if(input) input.placeholder=HINT[x[0]]||'Kata kunci'; };
     tombolSumber.push(b); wrapSumber.appendChild(b);
   });
   tombolSumber[0].style.background='rgba(168,85,247,.35)';
@@ -1514,11 +1559,11 @@ function openCariWeb(){
   batal.onclick=function(){ ov.remove(); };
   function tampil(item){
     var inp=getInp(); if(!inp) return;
-    inp.value='[CARI WEB REAL-TIME] '+input.value.trim()+' - Sumber: '+item.title+' ('+item.url+') - '+(item.snippet||'')+' - Jelaskan dan sebut sumbernya';
+    inp.value='[CARI WEB REAL-TIME] '+(input.value.trim()||pilih)+' - Sumber: '+item.title+' ('+item.url+') - '+(item.snippet||'')+' - Jelaskan dan sebut sumbernya';
     inp.focus(); ov.remove();
   }
   function cariSekarang(){
-    var q=input.value.trim(); if(!q){ hasilEl.textContent='Tulis kata kunci dulu.'; return; }
+    var q=input.value.trim(); if(!q && TANPA.indexOf(pilih)<0){ hasilEl.textContent='Tulis kata kunci dulu.'; return; }
     hasilEl.textContent='🔍 Sedang mencari...';
     fetch('https://fahri-assistant.vercel.app/api/cari',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:q,sumber:pilih})})
       .then(function(r){ return r.json(); })
