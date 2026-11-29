@@ -1,4 +1,5 @@
 import { cekKuota } from './kuota.js';
+import { cariTerkini, perluCari } from './_web.js';
 // Pembatas pemakaian sederhana per alamat IP (tersimpan di memori fungsi; cukup untuk menahan penyalahgunaan ringan)
 const _hits = globalThis.__rl || (globalThis.__rl = new Map());
 function terlaluBanyak(req, nama, maks, jendelaMs) {
@@ -14,40 +15,19 @@ function terlaluBanyak(req, nama, maks, jendelaMs) {
 
 export const config = { maxDuration: 60 };
 
-// ===== PENCARIAN WEB (Firecrawl) =====
-// Dipakai hanya untuk pertanyaan yang butuh info terbaru (berita, skor, jadwal, hari ini, dll).
-const RE_CARI = /\b(berita|news|terbaru|terkini|hari ini|sekarang|barusan|kemarin|besok|skor|hasil (?:pertandingan|laga|liga)|jadwal|klasemen|harga|kurs|rilis|update|live|2026|2027|pemenang|menang|kalah|bola|liga|timnas|saham|cuaca)\b/i;
-function perluCari(teks) { return RE_CARI.test(String(teks || '')); }
-
-async function cariWeb(query, key) {
-  const c = new AbortController(); const t = setTimeout(() => c.abort(), 9000);
-  try {
-    const r = await fetch('https://api.firecrawl.dev/v2/search', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: String(query).slice(0, 300), limit: 5 }),
-      signal: c.signal
-    });
-    if (!r.ok) return [];
-    const j = await r.json();
-    const web = (j && j.data && j.data.web) || [];
-    return web.slice(0, 5).map(w => ({
-      title: String(w.title || w.url || '').slice(0, 160),
-      url: String(w.url || ''),
-      snippet: String(w.description || w.snippet || w.markdown || '').replace(/\s+/g, ' ').slice(0, 350)
-    })).filter(w => w.url);
-  } catch (e) { return []; }
-  finally { clearTimeout(t); }
-}
+// ===== PENCARIAN WEB =====
+// Dipakai untuk pertanyaan yang butuh info terbaru (berita, viral, skor, kurs, cuaca, dll.).
+// Logikanya ada di api/_web.js (banyak sumber gratis + Firecrawl opsional).
 
 function konteksCari(hasil) {
-  return 'Hasil pencarian web terbaru (gunakan untuk menjawab, dan sebut sumbernya dengan nama situs):\n' +
+  const sekarang = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' }) + ' WIB';
+  return 'Waktu sekarang: ' + sekarang + '.\nHasil pencarian web terbaru (gunakan untuk menjawab, dan sebut sumbernya dengan nama situs):\n' +
     hasil.map((h, i) => (i + 1) + '. ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
 function daftarSumber(hasil) {
   if (!hasil || !hasil.length) return '';
-  return '\n\nSumber:\n' + hasil.map((h, i) => (i + 1) + '. [' + String(h.title).replace(/[\[\]]/g, '').slice(0, 60) + '](' + String(h.url).replace(/\)/g, '%29').replace(/\s/g, '%20').replace(/"/g, '%22').replace(/'/g, '%27') + ')').join('\n');
+  return '\n\nSumber:\n' + hasil.slice(0, 6).map((h, i) => (i + 1) + '. [' + String(h.title).replace(/[\[\]]/g, '').slice(0, 60) + '](' + String(h.url).replace(/\)/g, '%29').replace(/\s/g, '%20').replace(/"/g, '%22').replace(/'/g, '%27') + ')').join('\n');
 }
 
 export default async function handler(req, res) {
@@ -79,11 +59,23 @@ Aturan WAJIB:
 - Prioritaskan PERTANYAAN TERAKHIR pengguna dan jangan melenceng ke topik lama yang tidak diminta
 - DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Kalau tidak tahu, katakan "Saya belum yakin, tetapi sejauh yang saya ketahui..."
 - Kalau user tanya "siapa kamu", jawab kamu Fahri Assistant buatan Fahri
-- Jawab RINGKAS dan langsung ke inti: pertanyaan biasa cukup 2-5 kalimat (sekitar 100 kata). Jawaban panjang hanya bila pengguna meminta penjelasan detail, langkah-langkah, atau kode
-- Jangan memakai kalimat pembuka atau penutup basa-basi (contoh: "Tentu!", "Pertanyaan bagus", "Semoga membantu", "Jika ada pertanyaan lain..."). Jangan mengulang pertanyaan dan jangan menawarkan hal tambahan kecuali diminta
+- Panjang jawaban disesuaikan dengan pertanyaan, selalu seimbang antara ramah dan padat:
+  * Sapaan, ucapan terima kasih, atau obrolan ringan: 1-2 kalimat yang hangat dan natural.
+  * Pertanyaan faktual sederhana: kalimat pertama langsung berisi jawabannya, lalu 1-2 kalimat konteks atau tips yang benar-benar berguna (sekitar 40-90 kata).
+  * Pertanyaan penjelasan atau "bagaimana/mengapa": satu kalimat pembuka singkat, lalu 3-5 poin atau 2-3 paragraf pendek (sekitar 120-220 kata).
+  * Permintaan detail, langkah-langkah, kode, atau dokumen: boleh panjang sesuai kebutuhan, tetap terstruktur dan tanpa pengulangan.
+- Samakan energi pengguna: pesan singkat dibalas singkat, pesan rinci dibalas lebih rinci
+- Nada hangat, sopan, dan bersahabat seperti rekan kerja yang peduli. Boleh memakai satu kalimat pembuka yang natural dan sesuai konteks (misalnya mengakui kebutuhan pengguna), tetapi jangan memakai basa-basi kosong seperti "Pertanyaan bagus!" atau "Semoga membantu!"
+- Setiap kalimat harus menambah informasi baru. Jangan mengulang pertanyaan, jangan mengulang poin yang sama dengan kata berbeda, dan jangan menambahkan peringatan atau disclaimer yang tidak perlu
+- Bila bermanfaat, tutup dengan SATU kalimat tindak lanjut yang spesifik dan relevan (bukan kalimat umum seperti "Jika ada pertanyaan lain..."). Lewati bila jawabannya sudah lengkap
+- Bila pertanyaan kurang jelas, jawab versi yang paling mungkin, lalu ajukan satu pertanyaan klarifikasi singkat
 - Tulis dengan teks polos dan Markdown ringan saja (poin "- ", **tebal**). DILARANG memakai tag HTML seperti <br>, <p>, atau <div>; untuk baris baru cukup pakai baris kosong. Tabel hanya bila benar-benar perlu
 - Jangan menulis URL mentah di dalam jawaban; cukup sebut nama situsnya
 - Kalau ada hasil pencarian web di pesan, utamakan info itu dan jangan bilang kamu tidak punya akses internet
+- Bila hasil pencarian berisi data langsung (skor, jadwal, klasemen, kurs, harga kripto, cuaca, gempa), sampaikan angkanya PERSIS seperti di data, sebutkan waktunya, dan jangan menghitung ulang atau menambah angka sendiri
+- Untuk topik viral atau tren, jelaskan hanya yang tercantum di hasil pencarian. Bila hanya ada judul berita, sampaikan bahwa kabar itu berdasarkan judul pemberitaan dan belum terverifikasi lebih jauh. Jangan mengarang kronologi, pelaku, atau kutipan
+- Untuk harga emas, saham, IHSG, kurs, dan kripto: sampaikan datanya apa adanya, sebutkan bahwa data pasar bisa tertunda, dan JANGAN memberi saran beli atau jual. Perkiraan harga emas per gram adalah konversi harga dunia, bukan harga resmi toko emas
+- Untuk jadwal sholat, cuaca, dan kualitas udara, sebutkan nama kota yang dipakai; bila kota berasal dari perkiraan lokasi dan mungkin keliru, ajak pengguna menyebut kota yang benar
 - Jangan jawab bahasa Inggris kecuali user minta
 
 PENGIRIMAN FILE / DOKUMEN:
@@ -130,9 +122,16 @@ isi file
 
     // Pencarian web: hanya untuk pertanyaan yang butuh info terbaru, dan hanya kalau key tersedia
     let hasilCari = [];
-    const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
-    if (firecrawlKey && perluCari(lastText)) {
-      hasilCari = await cariWeb(lastText, firecrawlKey);
+    // Pertanyaan lanjutan singkat ("kalau besok?", "klasemennya?") digabung dengan pertanyaan sebelumnya agar pencarian tetap nyambung
+    let teksCari = String(lastText);
+    if (teksCari.length < 40 && !perluCari(teksCari) && (/\?/.test(teksCari) || /\b(kalau|bagaimana|gimana|lalu|terus|besok|kemarin|lusa|berapa|kapan|siapa|mana|lainnya)\b/i.test(teksCari))) {
+      const sebelumnya = msgs.slice(0, -1).reverse().find(m => m && m.role === 'user' && typeof m.content === 'string' && m.content.trim());
+      if (sebelumnya && perluCari(sebelumnya.content)) teksCari = sebelumnya.content.trim().slice(0, 150) + ' ' + teksCari;
+    }
+    if (perluCari(teksCari)) {
+      const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
+      let kota = ''; try { kota = decodeURIComponent(String(req.headers['x-vercel-ip-city'] || '')); } catch (e) {}
+      try { hasilCari = await cariTerkini(teksCari, { firecrawlKey, kota }); } catch (e) { hasilCari = []; }
       if (hasilCari.length) cleanMsgs.splice(1, 0, { role: 'system', content: konteksCari(hasilCari) });
     }
     const SUMBER = daftarSumber(hasilCari);
