@@ -99,7 +99,8 @@ isi file
 - Nama file singkat, huruf kecil, tanpa spasi (pakai tanda -).
 - Untuk data pribadi yang belum diketahui, pakai placeholder seperti [Nama Anda], jangan mengarang.
 - Jika pengguna hanya bertanya atau meminta penjelasan biasa, jawab seperti biasa tanpa blok file.
-- Kamu belum dapat membuat file gambar, audio, video, atau PowerPoint (pptx). Jelaskan dengan sopan dan tawarkan alternatif (misalnya outline slide dalam docx atau pdf).`;
+- Kamu belum dapat membuat file audio, video, atau PowerPoint (pptx). Jelaskan dengan sopan dan tawarkan alternatif (misalnya outline slide dalam docx atau pdf).
+- Untuk membuat gambar, arahkan pengguna menekan tombol Buat Gambar di aplikasi (jangan mencoba menggambar dengan teks).`;
 
     const RE_BALASAN_NGAWUR = /\b(sebagai model bahasa|saya mengarang|versi paket fiktif|file tidak ada tapi|berdasarkan asumsi saya)\b/i;
     const riwayatTersaring = msgs
@@ -153,17 +154,14 @@ isi file
           ] }
         : { role: m.role, content: m.content });
       const kunciGemini = (process.env.GEMINI_API_KEY || '').trim();
-      if (!kunciGemini) {
-        console.error('VISION: GEMINI_API_KEY belum terpasang');
-        return res.status(200).json({ reply: 'Mohon maaf, fitur pembacaan foto belum aktif di server. Silakan coba kembali nanti.' });
-      }
+      if (!kunciGemini) console.error('VISION: GEMINI_API_KEY belum terpasang, memakai Cloudflare');
       let visionErr = '';
-      const batasVision = Date.now() + 50000; // total waktu untuk semua percobaan (fungsi Vercel 60 dtk)
-      for (let coba = 1; coba <= 3; coba++) {
+      const batasVision = T0 + 32000; // Gemini diberi waktu sampai detik ke-32; sisanya untuk cadangan Cloudflare (fungsi Vercel 60 dtk)
+      for (let coba = 1; coba <= 3 && kunciGemini; coba++) {
         const sisa = batasVision - Date.now();
         if (sisa < 8000) { visionErr = 'waktu habis, coba kirim lagi'; break; }
         try {
-          const c = new AbortController(); const t = setTimeout(() => c.abort(), Math.min(sisa - 2000, 40000));
+          const c = new AbortController(); const t = setTimeout(() => c.abort(), Math.min(sisa - 2000, 25000));
           const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
             method: 'POST',
             headers: { 'Authorization': 'Bearer ' + kunciGemini, 'Content-Type': 'application/json' },
@@ -188,6 +186,44 @@ isi file
           visionErr = ((e && e.name === 'AbortError') ? 'Gemini terlalu lama menjawab' : ('error ' + (e && e.message ? e.message : e)));
           console.error('VISION: error ' + (e && e.message ? e.message : e));
           break;
+        }
+      }
+      // ===== CADANGAN: Cloudflare Workers AI (Llama 4 Scout / Mistral Small 3.1 bisa membaca gambar) =====
+      const cfAkunV = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+      const cfTokV = ((process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY || '').trim());
+      if (cfAkunV && cfTokV) {
+        const dasar = 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(cfAkunV);
+        const percobaan = [
+          { model: '@cf/meta/llama-4-scout-17b-16e-instruct', api: 'openai' },
+          { model: '@cf/meta/llama-4-scout-17b-16e-instruct', api: 'native' },
+          { model: '@cf/mistralai/mistral-small-3.1-24b-instruct', api: 'openai' }
+        ];
+        for (const p of percobaan) {
+          const sisaCF = T0 + 56000 - Date.now();
+          if (sisaCF < 6000) { visionErr += ' | waktu habis sebelum cadangan selesai'; break; }
+          try {
+            const c = new AbortController(); const t = setTimeout(() => c.abort(), Math.min(sisaCF - 1000, 25000));
+            const url = p.api === 'openai' ? dasar + '/ai/v1/chat/completions' : dasar + '/ai/run/' + p.model;
+            const isi = p.api === 'openai'
+              ? { model: p.model, messages: vm, temperature: 0.4, max_tokens: 900 }
+              : { messages: vm, temperature: 0.4, max_tokens: 900 };
+            const r = await fetch(url, { method: 'POST', headers: { 'Authorization': 'Bearer ' + cfTokV, 'Content-Type': 'application/json' }, body: JSON.stringify(isi), signal: c.signal });
+            clearTimeout(t);
+            if (!r.ok) {
+              const detail = (await r.text()).slice(0, 200).replace(/\s+/g, ' ');
+              visionErr += ' | CF ' + p.api + ' ' + r.status + ' ' + detail.slice(0, 80);
+              console.error('VISION CF: ' + p.model + ' (' + p.api + ') gagal ' + r.status + ' - ' + detail);
+              continue;
+            }
+            const j = await r.json();
+            const txt = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content)
+              || (j && j.result && (j.result.response || (j.result.choices && j.result.choices[0] && j.result.choices[0].message && j.result.choices[0].message.content)));
+            if (txt) return res.status(200).json({ reply: String(txt) });
+            console.error('VISION CF: balasan kosong', JSON.stringify(j).slice(0, 200));
+          } catch (e) {
+            console.error('VISION CF: error ' + (e && e.message ? e.message : e));
+            visionErr += ' | CF ' + p.api + ' ' + ((e && e.name === 'AbortError') ? 'timeout' : 'error');
+          }
         }
       }
       console.error('VISION gagal (akhir):', visionErr);
