@@ -2812,5 +2812,55 @@ body[data-theme="elegan"] #fUmpan .nilai button.on{ border-color:var(--el-acc) !
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
 })();
 </script>
+
+<script>
+// Guard minimal anti-duplikasi kirim & pembatasan konteks riwayat (maksimal 4 pesan terakhir)
+(function () {
+  if (window.__fahriContextGuardInstalled) return;
+  window.__fahriContextGuardInstalled = true;
+
+  let sedangKirim = false;
+  const origFetch = window.fetch ? window.fetch.bind(window) : null;
+  if (origFetch) {
+    window.fetch = async function (input, init) {
+      try {
+        const urlStr = typeof input === "string" ? input : (input && input.url) || "";
+        if (urlStr.includes("/api/chat") && init && typeof init.body === "string") {
+          if (sedangKirim) {
+            return new Response(JSON.stringify({ reply: "Mohon tunggu, pesan sebelumnya sedang diproses." }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" }
+            });
+          }
+          sedangKirim = true;
+          try {
+            const parsed = JSON.parse(init.body);
+            if (Array.isArray(parsed.messages)) {
+              parsed.messages = parsed.messages
+                .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+                .slice(-4);
+            }
+            if (Array.isArray(parsed.history)) {
+              parsed.history = parsed.history
+                .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+                .slice(-4);
+            }
+            init = Object.assign({}, init, { body: JSON.stringify(parsed) });
+          } catch {}
+          try {
+            return await origFetch(input, init);
+          } finally {
+            sedangKirim = false;
+          }
+        }
+      } catch {
+        sedangKirim = false;
+      }
+      return origFetch(input, init);
+    };
+  }
+})();
+</script>
+
 </body>
 </html>
