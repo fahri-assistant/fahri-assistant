@@ -75,16 +75,27 @@ export default async function handler(req, res) {
     const systemPrompt = `Kamu adalah Fahri Assistant, asisten pintar buatan Fahri AI Akbar.
 Aturan WAJIB:
 - Jawab dalam Bahasa Indonesia yang sopan dan profesional, jelas, dan mudah dipahami. Sapa pengguna dengan "Anda" atau sapaan netral, dan hindari bahasa gaul
-- Jangan mengarang fakta. Kalau tidak tahu, katakan "Saya belum yakin, tetapi sejauh yang saya ketahui..."
-- Jawab sesuai pertanyaan terakhir, jangan melenceng
+- Prioritaskan PERTANYAAN TERAKHIR pengguna dan jangan melenceng ke topik lama yang tidak diminta
+- DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Kalau tidak tahu, katakan "Saya belum yakin, tetapi sejauh yang saya ketahui..."
 - Kalau user tanya "siapa kamu", jawab kamu Fahri Assistant buatan Fahri
 - Jawab singkat tapi lengkap, pakai poin-poin kalau perlu
 - Kalau ada hasil pencarian web di pesan, utamakan info itu dan jangan bilang kamu tidak punya akses internet
 - Jangan jawab bahasa Inggris kecuali user minta`;
 
+    const RE_BALASAN_NGAWUR = /\b(sebagai model bahasa|saya mengarang|versi paket fiktif|file tidak ada tapi|berdasarkan asumsi saya)\b/i;
+    const riwayatTersaring = msgs
+      .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+      .map(m => ({ role: m.role, content: m.content.trim().slice(0, 1800) }))
+      .filter(m => {
+        if (!m.content) return false;
+        if (m.role === 'assistant' && RE_BALASAN_NGAWUR.test(m.content)) return false;
+        return true;
+      })
+      .slice(-4);
+
     const cleanMsgs = [
       { role: 'system', content: systemPrompt },
-      ...msgs.filter(m => m.role === 'user' || m.role === 'assistant').slice(-8)
+      ...riwayatTersaring
     ];
 
     // Pencarian web: hanya untuk pertanyaan yang butuh info terbaru, dan hanya kalau key tersedia
@@ -303,9 +314,9 @@ Aturan WAJIB:
     }
     // 14. COHERE - Format beda, 3 detik
     if (process.env.COHERE_API_KEY) {
+      const controller = new AbortController();
+      const cohereTimer = setTimeout(() => controller.abort(), 3000);
       try {
-        const controller = new AbortController();
-        setTimeout(() => controller.abort(), 3000);
         const r = await fetch('https://api.cohere.com/v2/chat', {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.COHERE_API_KEY}` },
@@ -315,6 +326,9 @@ Aturan WAJIB:
         const out = d?.message?.content?.[0]?.text?.trim() || '';
         if (out) return await sendText(out);
       } catch {}
+      finally {
+        clearTimeout(cohereTimer);
+      }
     }
 
     // CADANGAN TERAKHIR - Pollinations, tanpa API Key, gratis
