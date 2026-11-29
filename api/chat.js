@@ -47,10 +47,11 @@ function konteksCari(hasil) {
 
 function daftarSumber(hasil) {
   if (!hasil || !hasil.length) return '';
-  return '\n\nSumber:\n' + hasil.map((h, i) => (i + 1) + '. ' + h.title + ' - ' + h.url).join('\n');
+  return '\n\nSumber:\n' + hasil.map((h, i) => (i + 1) + '. [' + String(h.title).replace(/[\[\]]/g, '').slice(0, 60) + '](' + String(h.url).replace(/\)/g, '%29').replace(/\s/g, '%20').replace(/"/g, '%22').replace(/'/g, '%27') + ')').join('\n');
 }
 
 export default async function handler(req, res) {
+  const T0 = Date.now();
   // CORS: izinkan aplikasi (APK/WebView) dan alamat lain memanggil API ini
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -78,20 +79,48 @@ Aturan WAJIB:
 - Prioritaskan PERTANYAAN TERAKHIR pengguna dan jangan melenceng ke topik lama yang tidak diminta
 - DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Kalau tidak tahu, katakan "Saya belum yakin, tetapi sejauh yang saya ketahui..."
 - Kalau user tanya "siapa kamu", jawab kamu Fahri Assistant buatan Fahri
-- Jawab singkat tapi lengkap, pakai poin-poin kalau perlu
+- Jawab RINGKAS dan langsung ke inti: pertanyaan biasa cukup 2-5 kalimat (sekitar 100 kata). Jawaban panjang hanya bila pengguna meminta penjelasan detail, langkah-langkah, atau kode
+- Jangan memakai kalimat pembuka atau penutup basa-basi (contoh: "Tentu!", "Pertanyaan bagus", "Semoga membantu", "Jika ada pertanyaan lain..."). Jangan mengulang pertanyaan dan jangan menawarkan hal tambahan kecuali diminta
+- Tulis dengan teks polos dan Markdown ringan saja (poin "- ", **tebal**). DILARANG memakai tag HTML seperti <br>, <p>, atau <div>; untuk baris baru cukup pakai baris kosong. Tabel hanya bila benar-benar perlu
+- Jangan menulis URL mentah di dalam jawaban; cukup sebut nama situsnya
 - Kalau ada hasil pencarian web di pesan, utamakan info itu dan jangan bilang kamu tidak punya akses internet
-- Jangan jawab bahasa Inggris kecuali user minta`;
+- Jangan jawab bahasa Inggris kecuali user minta
+
+PENGIRIMAN FILE / DOKUMEN:
+- Jika pengguna meminta file atau dokumen yang bisa diunduh (surat, laporan, CV, proposal, tabel/Excel, PDF, Word, CSV, catatan, kode, dll.), tulis isinya LENGKAP lalu kirim dengan format PERSIS seperti ini:
+[[FILE: nama-file.ext]]
+isi file
+[[/FILE]]
+- Ekstensi yang didukung: docx (Word), pdf, xlsx (Excel), csv, txt, md, html, json, serta berkas kode (py, js, css, sql, xml).
+- Jika pengguna tidak menyebut format: dokumen teks -> docx, data bertabel -> xlsx, kode -> ekstensi bahasanya.
+- Untuk docx dan pdf, tulis isi dengan Markdown: # judul, ## subjudul, - poin, 1. nomor, **tebal**, tabel | a | b |.
+- Untuk xlsx dan csv, tulis data sebagai tabel (baris pertama = judul kolom) tanpa penjelasan di dalam blok. Rumus boleh diawali tanda = (contoh =SUM(B2:B5)).
+- Di luar blok cukup tulis 1-2 kalimat pengantar. Jangan mengulang isi file di luar blok dan jangan memakai tanda kutip-balik tiga (code fence) di dalam blok.
+- Nama file singkat, huruf kecil, tanpa spasi (pakai tanda -).
+- Untuk data pribadi yang belum diketahui, pakai placeholder seperti [Nama Anda], jangan mengarang.
+- Jika pengguna hanya bertanya atau meminta penjelasan biasa, jawab seperti biasa tanpa blok file.
+- Kamu belum dapat membuat file gambar, audio, video, atau PowerPoint (pptx). Jelaskan dengan sopan dan tawarkan alternatif (misalnya outline slide dalam docx atau pdf).`;
 
     const RE_BALASAN_NGAWUR = /\b(sebagai model bahasa|saya mengarang|versi paket fiktif|file tidak ada tapi|berdasarkan asumsi saya)\b/i;
     const riwayatTersaring = msgs
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-      .map(m => ({ role: m.role, content: m.content.trim().slice(0, 1800) }))
+      .map(m => {
+        let c = m.content.trim().slice(0, 1800);
+        if (m.role === 'assistant' && !c.includes('[[FILE:')) c = c.replace(/<br\s*\/?>/gi, '\n');
+        if (m.role === 'assistant' && c.includes('[[FILE:') && !c.includes('[[/FILE]]')) c += '\n[[/FILE]]';
+        return { role: m.role, content: c };
+      })
       .filter(m => {
         if (!m.content) return false;
         if (m.role === 'assistant' && RE_BALASAN_NGAWUR.test(m.content)) return false;
         return true;
       })
       .slice(-4);
+
+    // Mode file: pengguna meminta dokumen, atau melanjutkan/merevisi file sebelumnya -> butuh jawaban lebih panjang
+    const RE_FILE = /\b(file|berkas|dokumen|docx|word|pdf|excel|xlsx|xls|csv|spreadsheet|lembar kerja|unduh|download|surat|laporan|proposal|cv|resume|makalah|rpp|notulen|invoice|faktur|kontrak|template|tabel)\b/i;
+    const terakhirAI = riwayatTersaring.filter(m => m.role === 'assistant').pop();
+    const modeFile = RE_FILE.test(String(lastText)) || !!(terakhirAI && terakhirAI.content.includes('[[FILE:'));
 
     const cleanMsgs = [
       { role: 'system', content: systemPrompt },
@@ -168,13 +197,17 @@ Aturan WAJIB:
     const isStream = body.stream === true || req.headers.accept?.includes('text/event-stream');
 
     async function tryOpenAI(url, key, model, timeoutMs, extraHeaders = {}) {
+      // Mode file: jawaban panjang, beri waktu lebih lama, tetapi jangan melewati batas fungsi (60 dtk)
+      const sisaWaktu = T0 + 55000 - Date.now();
+      if (sisaWaktu < 4000) return { ok: false };
+      const tmo = Math.min(modeFile ? timeoutMs * 2.5 : timeoutMs, sisaWaktu);
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => controller.abort(), tmo);
       try {
         const r = await fetch(url, {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`, ...extraHeaders },
-          body: JSON.stringify({ model, messages: cleanMsgs, temperature: 0.5, max_tokens: 1000, stream: isStream })
+          body: JSON.stringify({ model, messages: cleanMsgs, temperature: modeFile ? 0.3 : 0.5, max_tokens: modeFile ? 4000 : 1000, stream: isStream })
         });
         clearTimeout(timer);
         if (!r.ok) return { ok: false };
@@ -220,7 +253,7 @@ Aturan WAJIB:
         res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
         return res.end();
       }
-      return res.status(200).json({ reply: text + SUMBER });
+      return res.status(200).json({ reply: text + (text.includes('[[FILE:') ? '' : SUMBER) });
     }
 
     // ===== 14 AI ANTRIAN - SEMUA AKTIF =====
@@ -320,7 +353,7 @@ Aturan WAJIB:
         const r = await fetch('https://api.cohere.com/v2/chat', {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.COHERE_API_KEY}` },
-          body: JSON.stringify({ model: 'command-a-03-2025', messages: cleanMsgs, temperature: 0.5, max_tokens: 1000 })
+          body: JSON.stringify({ model: 'command-a-03-2025', messages: cleanMsgs, temperature: 0.5, max_tokens: modeFile ? 4000 : 1000 })
         });
         const d = await r.json();
         const out = d?.message?.content?.[0]?.text?.trim() || '';
@@ -332,7 +365,7 @@ Aturan WAJIB:
     }
 
     // CADANGAN TERAKHIR - Pollinations, tanpa API Key, gratis
-    try {
+    if (Date.now() - T0 < 48000) try {
       const pc = new AbortController(); const pt = setTimeout(() => pc.abort(), 8000);
       const pr = await fetch('https://text.pollinations.ai/' + encodeURIComponent(lastText), { headers: { 'Accept': 'text/plain' }, signal: pc.signal });
       clearTimeout(pt);
