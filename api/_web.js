@@ -82,9 +82,23 @@ function ymd(offsetHari, pisah = '') {
 
 function wib(iso) {
   try {
-    return new Date(iso).toLocaleString('id-ID', { timeZone: WIB, weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
-      .replace(/(\d)\.(\d)/, '$1:$2') + ' WIB';
+    const d = new Date(iso);
+    const tahunIni = new Date(Date.now() + 7 * 3600 * 1000).getUTCFullYear();
+    const tahunD = new Date(d.getTime() + 7 * 3600 * 1000).getUTCFullYear();
+    const opsi = { timeZone: WIB, weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false };
+    if (tahunD !== tahunIni) opsi.year = 'numeric';   // berita lama harus jelas tahunnya
+    return d.toLocaleString('id-ID', opsi).replace(/(\d)\.(\d)/, '$1:$2') + ' WIB';
   } catch (e) { return ''; }
+}
+// Umur berita dalam bahasa manusia, supaya AI tidak menyebut berita 3 tahun lalu sebagai "sedang viral"
+function umurLabel(ms) {
+  if (!ms) return '';
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 3600) return 'baru saja';
+  if (s < 86400) return Math.floor(s / 3600) + ' jam lalu';
+  if (s < 86400 * 30) return Math.floor(s / 86400) + ' hari lalu';
+  if (s < 86400 * 365) return Math.floor(s / (86400 * 30)) + ' bulan lalu';
+  return Math.floor(s / (86400 * 365)) + ' tahun lalu';
 }
 
 const rp = n => 'Rp' + Number(n).toLocaleString('id-ID', { maximumFractionDigits: 0 });
@@ -107,7 +121,7 @@ async function cache(kunci, ttlMs, fn) {
 function kueriBersih(t) {
   return String(t || '')
     .replace(/[?!.,"]/g, ' ')
-    .replace(/\b(tolong|coba|dong|deh|ya|kak|min|apa|apakah|siapa|bagaimana|gimana|kenapa|mengapa|yang|sedang|lagi|ceritakan|jelaskan|berikan|kasih|tahu|tau|info|informasi|mengenai|tentang|soal|terkini|terbaru|hari ini|sekarang|saat ini)\b/gi, ' ')
+    .replace(/\b(tolong|coba|dong|deh|ya|kak|min|apa|apakah|siapa|bagaimana|gimana|kenapa|mengapa|yang|sedang|lagi|ceritakan|jelaskan|berikan|kasih|tahu|tau|info|informasi|mengenai|tentang|soal|terkini|terbaru|hari ini|sekarang|saat ini|kamu|anda|saya|aku|seseorang|bernama|bahwa|belakangan|akhir-akhir|akhir|ini|itu|sih|nih|tuh|adalah|dengan|untuk|pada|atau|dan|dari|dalam|di|ke|bisa|mau|ingin|benarkah|betulkah|apakah)\b/gi, ' ')
     .replace(/\s+/g, ' ').trim().slice(0, 120);
 }
 
@@ -134,13 +148,13 @@ async function beritaGoogle(q, segar, hari = 7) {
       const link = bersih((b.match(/<link>([\s\S]*?)<\/link>/) || [])[1]);
       const sumber = bersih((b.match(/<source[^>]*>([\s\S]*?)<\/source>/) || [])[1]);
       const tgl = bersih((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1]);
-      if (judul && link) out.push({ title: judul, url: link, snippet: [sumber, tgl ? wib(tgl) : ''].filter(Boolean).join(' • '), _sumber: sumber, _ms: Date.parse(tgl) || 0 });
+      if (judul && link) out.push({ title: judul, url: link, snippet: [sumber, tgl ? wib(tgl) + ' (' + umurLabel(Date.parse(tgl)) + ')' : ''].filter(Boolean).join(' • '), _sumber: sumber, _ms: Date.parse(tgl) || 0 });
     }
     return rapikanBerita(out, segar).slice(0, 6);
   };
-  let h = await ambilRSS(segar ? q + ' when:' + hari + 'd' : q);
-  if (!h.length && segar) h = await ambilRSS(q);
-  return h;
+  const jendela = segar ? [...new Set([hari, 30, 365, 0])] : [0];
+  const semua = await Promise.all(jendela.map(w => ambilRSS(w ? q + ' when:' + w + 'd' : q)));
+  return semua.find(x => x.length) || [];
 }
 
 // ===== 2) Viral: Google Trends Indonesia =====
@@ -566,7 +580,7 @@ async function rssMedia(url, nama, q, maks) {
   const skor = x => kata.reduce((n, w) => n + ((x.title + ' ' + x.desk).toLowerCase().includes(w) ? 1 : 0), 0);
   let pilih = kata.length ? item.filter(x => skor(x) > 0).sort((a, b) => skor(b) - skor(a)) : [];
   if (!pilih.length) pilih = item;
-  return pilih.slice(0, maks).map(x => ({ title: x.title, url: x.url, baca: true, snippet: [nama, x.tgl ? wib(x.tgl) : '', x.desk].filter(Boolean).join(' • ') }));
+  return pilih.slice(0, maks).map(x => ({ title: x.title, url: x.url, baca: true, snippet: [nama, x.tgl ? wib(x.tgl) + ' (' + umurLabel(Date.parse(x.tgl)) + ')' : '', x.desk].filter(Boolean).join(' • ') }));
 }
 async function rssGabung(t) {
   const q = kueriBersih(t) || String(t || '').slice(0, 120);
@@ -641,7 +655,7 @@ export async function cariTerkini(teks, opsi = {}) {
     const kotaU = kotaSetelah(t, 'polusi|kualitas udara|aqi|udara') || kotaCadangan();
     if (kotaU) tambah(1, () => cache('udara:' + kunciKota(kotaU), 600000, () => udara(kotaU)));
   }
-  if (RE_PROFIL.test(t)) tambah(3, () => cache('wikiringkas:' + q, 3600000, () => wikiRingkas(q)));
+  if (RE_PROFIL.test(t) && !RE_VIRAL.test(t)) tambah(3, () => cache('wikiringkas:' + q, 3600000, () => wikiRingkas(q)));
   const adaData = tugas.some(x => x.p === 1);
   if (!adaData || RE_VIRAL.test(t) || /\b(berita|news)\b/i.test(t)) tambah(4, () => cache('rss:' + t.slice(0, 80), 180000, () => rssGabung(t)));
 

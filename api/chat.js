@@ -21,7 +21,7 @@ export const config = { maxDuration: 60 };
 
 function konteksCari(hasil) {
   const sekarang = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' }) + ' WIB';
-  return 'Waktu sekarang: ' + sekarang + '.\nHasil pencarian web terbaru. ATURAN: (1) untuk fakta terkini (skor, tanggal, nama, angka, jabatan) jawab HANYA dari hasil di bawah; (2) bila hasil bertentangan dengan jawaban sebelumnya di percakapan atau dengan ingatanmu, pakai hasil ini; (3) bila beberapa berita berbeda, utamakan yang tanggalnya paling baru dan sebut tanggalnya; (4) abaikan hasil yang tidak nyambung dengan pertanyaan; (5) bila jawabannya tidak ada di hasil, katakan belum menemukan datanya dan JANGAN menebak lawan, skor, atau tanggal; (6) sebut sumber dengan nama situs:\n' +
+  return 'Waktu sekarang: ' + sekarang + '.\nHasil pencarian web terbaru. ATURAN: (1) untuk fakta terkini (skor, tanggal, nama, angka, jabatan) jawab HANYA dari hasil di bawah; (2) bila hasil bertentangan dengan jawaban sebelumnya di percakapan atau dengan ingatanmu, pakai hasil ini; (3) bila beberapa berita berbeda, utamakan yang tanggalnya paling baru dan sebut tanggalnya; (4) abaikan hasil yang tidak nyambung dengan pertanyaan; (5) bila jawabannya tidak ada di hasil, katakan belum menemukan datanya dan JANGAN menebak lawan, skor, atau tanggal; (6) perhatikan umur setiap berita (tertulis dalam kurung): jangan menyebut sesuatu "sedang viral" atau "terbaru" bila berita terbarunya berumur lebih dari 2 minggu, sebutkan kapan kejadiannya; (7) jawab langsung dan percaya diri tanpa kalimat ragu, dan sebut sumber dengan nama situs:\n' +
     hasil.map((h, i) => (i + 1) + '. ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
@@ -59,7 +59,8 @@ export default async function handler(req, res) {
 Aturan WAJIB:
 - Jawab dalam Bahasa Indonesia yang sopan dan profesional, jelas, dan mudah dipahami. Sapa pengguna dengan "Anda" atau sapaan netral, dan hindari bahasa gaul
 - Prioritaskan PERTANYAAN TERAKHIR pengguna dan jangan melenceng ke topik lama yang tidak diminta
-- DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Kalau tidak tahu, katakan "Saya belum yakin, tetapi sejauh yang saya ketahui..."
+- DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Bila memang tidak ada datanya, katakan singkat dan lugas (misalnya: 'Data terbarunya belum saya temukan') lalu berikan apa yang tetap bisa dipastikan
+- Jawab langsung dan percaya diri seperti pakar: kalimat pertama berisi jawabannya. DILARANG memakai kalimat ragu seperti 'mungkin', 'sepertinya', 'saya kurang yakin', atau 'sejauh yang saya ketahui' untuk hal yang didukung data
 - Kalau user tanya "siapa kamu", jawab kamu Fahri Assistant buatan Fahri
 - Panjang jawaban disesuaikan dengan pertanyaan, selalu seimbang antara ramah dan padat:
   * Sapaan, ucapan terima kasih, atau obrolan ringan: 1-2 kalimat yang hangat dan natural.
@@ -69,17 +70,17 @@ Aturan WAJIB:
 - Samakan energi pengguna: pesan singkat dibalas singkat, pesan rinci dibalas lebih rinci
 - Nada hangat, sopan, dan bersahabat seperti rekan kerja yang peduli. Boleh memakai satu kalimat pembuka yang natural dan sesuai konteks (misalnya mengakui kebutuhan pengguna), tetapi jangan memakai basa-basi kosong seperti "Pertanyaan bagus!" atau "Semoga membantu!"
 - Setiap kalimat harus menambah informasi baru. Jangan mengulang pertanyaan, jangan mengulang poin yang sama dengan kata berbeda, dan jangan menambahkan peringatan atau disclaimer yang tidak perlu
-- Bila bermanfaat, tutup dengan SATU kalimat tindak lanjut yang spesifik dan relevan (bukan kalimat umum seperti "Jika ada pertanyaan lain..."). Lewati bila jawabannya sudah lengkap
+- JANGAN menutup jawaban dengan tawaran atau pertanyaan seperti 'Apakah Anda ingin mengetahui...?' atau 'Jika ada pertanyaan lain...'. Berhenti setelah informasinya lengkap
 - Bila pertanyaan kurang jelas, jawab versi yang paling mungkin, lalu ajukan satu pertanyaan klarifikasi singkat
 - Tulis dengan teks polos dan Markdown ringan saja (poin "- ", **tebal**). DILARANG memakai tag HTML seperti <br>, <p>, atau <div>; untuk baris baru cukup pakai baris kosong. Tabel hanya bila benar-benar perlu
 - Jangan menulis URL mentah di dalam jawaban; cukup sebut nama situsnya
 - Kalau ada hasil pencarian web di pesan, utamakan info itu dan jangan bilang kamu tidak punya akses internet
 - Bila hasil pencarian berisi data langsung (skor, jadwal, klasemen, kurs, harga kripto, cuaca, gempa), sampaikan angkanya PERSIS seperti di data, sebutkan waktunya, dan jangan menghitung ulang atau menambah angka sendiri
-- Untuk topik viral atau tren, jelaskan hanya yang tercantum di hasil pencarian. Bila hanya ada judul berita, sampaikan bahwa kabar itu berdasarkan judul pemberitaan dan belum terverifikasi lebih jauh. Jangan mengarang kronologi, pelaku, atau kutipan
+- Untuk topik viral atau tren, jelaskan dengan tegas apa yang tercantum di hasil pencarian dan sebutkan kapan kejadiannya. Jangan mengarang kronologi, pelaku, atau kutipan yang tidak ada di hasil. Bila beritanya sudah lama (lihat umur dalam kurung), katakan itu kejadian lama dan jangan menyebutnya sedang viral sekarang
 - Untuk harga emas, saham, IHSG, kurs, dan kripto: sampaikan datanya apa adanya, sebutkan bahwa data pasar bisa tertunda, dan JANGAN memberi saran beli atau jual. Perkiraan harga emas per gram adalah konversi harga dunia, bukan harga resmi toko emas
 - Untuk jadwal sholat, cuaca, dan kualitas udara, sebutkan nama kota yang dipakai; bila kota berasal dari perkiraan lokasi dan mungkin keliru, ajak pengguna menyebut kota yang benar
 - Gunakan hasil pencarian hanya bila relevan dengan pertanyaan; abaikan hasil yang tidak nyambung. JANGAN PERNAH menyebut skor, lawan, tanggal, atau nama yang tidak tertulis eksplisit di hasil pencarian. Postingan media sosial (Facebook, Instagram, TikTok) bukan sumber berita yang layak dikutip
-- Bila pengguna menanyakan sesuatu yang berubah seiring waktu dan tidak ada hasil pencarian, jangan menjawab dari ingatan; sampaikan bahwa kamu belum bisa memastikan data terbarunya
+- Bila pengguna menanyakan sesuatu yang berubah seiring waktu dan tidak ada hasil pencarian, sampaikan lugas bahwa data terbarunya belum ditemukan, lalu berikan informasi terakhir yang kamu ketahui lengkap dengan perkiraan waktunya
 - Jangan jawab bahasa Inggris kecuali user minta
 
 PENGIRIMAN FILE / DOKUMEN:
@@ -128,6 +129,7 @@ isi file
 
     // Pencarian web: hanya untuk pertanyaan yang butuh info terbaru, dan hanya kalau key tersedia
     let hasilCari = [];
+    let dicari = false;
     // Pertanyaan lanjutan singkat ("kalau besok?", "klasemennya?") digabung dengan pertanyaan sebelumnya agar pencarian tetap nyambung
     let teksCari = String(lastText);
     if (teksCari.length < 40 && !perluCari(teksCari) && (/\?/.test(teksCari) || /\b(kalau|bagaimana|gimana|lalu|terus|besok|kemarin|lusa|berapa|kapan|siapa|mana|lainnya)\b/i.test(teksCari))) {
@@ -136,6 +138,7 @@ isi file
     }
     const paksaCari = body.forceSearch === true && String(lastText).trim().length >= 3;
     if (paksaCari || perluCari(teksCari)) {
+      dicari = true;
       const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
       let kota = ''; try { kota = decodeURIComponent(String(req.headers['x-vercel-ip-city'] || '')); } catch (e) {}
       let lokasi = null;
@@ -147,7 +150,7 @@ isi file
       } catch (e) {}
       try { hasilCari = await cariTerkini(teksCari, { firecrawlKey, kota, lokasi }); } catch (e) { hasilCari = []; }
       if (hasilCari.length) cleanMsgs.splice(1, 0, { role: 'system', content: konteksCari(hasilCari) });
-      else cleanMsgs.splice(1, 0, { role: 'system', content: 'Peringatan: pencarian web tidak menemukan data untuk pertanyaan ini. Jangan menjawab fakta terkini (skor, jadwal, jabatan, harga, kabar terbaru) dari ingatan karena bisa sudah usang. Katakan terus terang bahwa data terbarunya belum ditemukan, lalu tawarkan bantuan yang masih bisa diberikan.' });
+      else cleanMsgs.splice(1, 0, { role: 'system', content: 'Peringatan: pencarian web tidak menemukan data untuk pertanyaan ini. Jangan menjawab fakta terkini (skor, jadwal, jabatan, harga, kabar terbaru) dari ingatan karena bisa sudah usang. Katakan lugas bahwa data terbarunya belum ditemukan, lalu berikan informasi terakhir yang kamu ketahui dengan menyebut perkiraan waktunya, tanpa kalimat ragu yang berputar-putar.' });
     }
     // Dokumen yang dibaca di aplikasi (PDF/DOCX/TXT) dan bahasa jawaban pilihan pengguna
     if (typeof body.dokumen === 'string' && body.dokumen.trim()) {
@@ -311,6 +314,64 @@ isi file
         return res.end();
       }
       return res.status(200).json({ reply: text + (text.includes('[[FILE:') ? '' : SUMBER) });
+    }
+
+    // ===== 0. GEMINI = MODEL UTAMA (GEMINI_API_KEY) =====
+    // Semua jawaban dicoba lebih dulu lewat Gemini. Pertanyaan yang butuh info terkini memakai Google Search (grounding);
+    // data dari _web.js (skor ESPN, kurs, cuaca, dll.) tetap diberikan sebagai konteks. Bila gagal atau kuota habis, lanjut ke antrean Groq dan lainnya.
+    // Variabel opsional: GEMINI_MODEL (ganti model), GEMINI_SEARCH=off (matikan Google Search), GEMINI_PRIMARY=off (kembali ke Groq sebagai utama).
+    async function tanyaGemini(pakaiSearch) {
+      const kunci = (process.env.GEMINI_API_KEY || '').trim();
+      if (!kunci || /^(off|0|false)$/i.test((process.env.GEMINI_PRIMARY || '').trim())) return null;
+      pakaiSearch = pakaiSearch && !/^(off|0|false)$/i.test((process.env.GEMINI_SEARCH || '').trim());
+      const sisa = T0 + 46000 - Date.now();
+      if (sisa < 7000) return null;
+      const model = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
+      const sekarang = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' }) + ' WIB';
+      const tambahSearch = pakaiSearch ? '\n\nGunakan Google Search untuk memastikan fakta terkini sebelum menjawab, lalu jawab langsung dan percaya diri dengan fakta yang sudah terverifikasi. Sebutkan tanggal atau tahun kejadiannya. Bila informasi yang ditemukan sudah lama (lebih dari 2 minggu), katakan itu kejadian lama dan jangan menyebutnya sedang terjadi sekarang. Jangan menutup dengan pertanyaan tawaran.' : '';
+      const sys = 'Waktu sekarang: ' + sekarang + '.\n' + cleanMsgs.filter(m => m.role === 'system' && !/^Peringatan: pencarian web tidak menemukan/.test(m.content)).map(m => m.content).join('\n\n') +
+        tambahSearch;
+      const isi = [];
+      for (const m of cleanMsgs.filter(x => x.role !== 'system')) {
+        const peran = m.role === 'assistant' ? 'model' : 'user';
+        const teks = String(m.content || '');
+        if (isi.length && isi[isi.length - 1].role === peran) isi[isi.length - 1].parts[0].text += '\n\n' + teks;
+        else isi.push({ role: peran, parts: [{ text: teks }] });
+      }
+      while (isi.length && isi[0].role !== 'user') isi.shift();
+      if (!isi.length) return null;
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), Math.min(sisa - 2000, modeFile ? 40000 : (pakaiSearch ? 30000 : 20000)));
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+          method: 'POST', signal: ctl.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: isi, ...(pakaiSearch ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: modeFile ? 4000 : 1500 } })
+        });
+        clearTimeout(tm);
+        if (!r.ok) { console.error('GEMINI gagal ' + r.status + ' - ' + (await r.text()).slice(0, 200).replace(/\s+/g, ' ')); return null; }
+        const j = await r.json();
+        const cand = j && j.candidates && j.candidates[0];
+        const teks = (((cand && cand.content && cand.content.parts) || []).map(p => (p && !p.thought && p.text) || '').join('')).trim();
+        if (!teks) { console.error('GEMINI: balasan kosong'); return null; }
+        const rantai = (cand.groundingMetadata && cand.groundingMetadata.groundingChunks) || [];
+        const lihat = new Set(); const baris = [];
+        for (const k of rantai) {
+          const w = k && k.web; if (!w || !w.uri) continue;
+          let judul = String(w.title || '').trim(); if (!judul) { try { judul = new URL(w.uri).hostname; } catch (e) { judul = 'Sumber'; } }
+          judul = judulPendek(judul);
+          if (lihat.has(judul)) continue; lihat.add(judul);
+          baris.push((baris.length + 1) + '. [' + judul + '](' + w.uri + ')');
+          if (baris.length >= 5) break;
+        }
+        return { teks, sumber: baris.length ? '\n\nSumber:\n' + baris.join('\n') : '' };
+      } catch (e) { clearTimeout(tm); console.error('GEMINI error: ' + (e && e.message ? e.message : e)); return null; }
+    }
+    {
+      const g = await tanyaGemini(dicari && !modeFile);
+      if (g) {
+        if (isStream) return await sendText(g.teks);
+        return res.status(200).json({ reply: g.teks + (g.teks.includes('[[FILE:') ? '' : (g.sumber || SUMBER)) });
+      }
     }
 
     // ===== 14 AI ANTRIAN - SEMUA AKTIF =====
