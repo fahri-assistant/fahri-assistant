@@ -21,13 +21,15 @@ export const config = { maxDuration: 60 };
 
 function konteksCari(hasil) {
   const sekarang = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' }) + ' WIB';
-  return 'Waktu sekarang: ' + sekarang + '.\nHasil pencarian web terbaru (gunakan untuk menjawab, dan sebut sumbernya dengan nama situs):\n' +
+  return 'Waktu sekarang: ' + sekarang + '.\nHasil pencarian web terbaru. ATURAN: (1) untuk fakta terkini (skor, tanggal, nama, angka, jabatan) jawab HANYA dari hasil di bawah; (2) bila hasil bertentangan dengan jawaban sebelumnya di percakapan atau dengan ingatanmu, pakai hasil ini; (3) bila beberapa berita berbeda, utamakan yang tanggalnya paling baru dan sebut tanggalnya; (4) abaikan hasil yang tidak nyambung dengan pertanyaan; (5) bila jawabannya tidak ada di hasil, katakan belum menemukan datanya dan JANGAN menebak lawan, skor, atau tanggal; (6) sebut sumber dengan nama situs:\n' +
     hasil.map((h, i) => (i + 1) + '. ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
+function judulPendek(t) { t = String(t).replace(/[\[\]]/g, '').trim(); return t.length > 70 ? t.slice(0, 69).trimEnd() + '…' : t; }
+
 function daftarSumber(hasil) {
   if (!hasil || !hasil.length) return '';
-  return '\n\nSumber:\n' + hasil.slice(0, 6).map((h, i) => (i + 1) + '. [' + String(h.title).replace(/[\[\]]/g, '').slice(0, 60) + '](' + String(h.url).replace(/\)/g, '%29').replace(/\s/g, '%20').replace(/"/g, '%22').replace(/'/g, '%27') + ')').join('\n');
+  return '\n\nSumber:\n' + hasil.slice(0, 6).map((h, i) => (i + 1) + '. [' + judulPendek(h.title) + '](' + String(h.url).replace(/\)/g, '%29').replace(/\s/g, '%20').replace(/"/g, '%22').replace(/'/g, '%27') + ')').join('\n');
 }
 
 export default async function handler(req, res) {
@@ -76,6 +78,8 @@ Aturan WAJIB:
 - Untuk topik viral atau tren, jelaskan hanya yang tercantum di hasil pencarian. Bila hanya ada judul berita, sampaikan bahwa kabar itu berdasarkan judul pemberitaan dan belum terverifikasi lebih jauh. Jangan mengarang kronologi, pelaku, atau kutipan
 - Untuk harga emas, saham, IHSG, kurs, dan kripto: sampaikan datanya apa adanya, sebutkan bahwa data pasar bisa tertunda, dan JANGAN memberi saran beli atau jual. Perkiraan harga emas per gram adalah konversi harga dunia, bukan harga resmi toko emas
 - Untuk jadwal sholat, cuaca, dan kualitas udara, sebutkan nama kota yang dipakai; bila kota berasal dari perkiraan lokasi dan mungkin keliru, ajak pengguna menyebut kota yang benar
+- Gunakan hasil pencarian hanya bila relevan dengan pertanyaan; abaikan hasil yang tidak nyambung. JANGAN PERNAH menyebut skor, lawan, tanggal, atau nama yang tidak tertulis eksplisit di hasil pencarian. Postingan media sosial (Facebook, Instagram, TikTok) bukan sumber berita yang layak dikutip
+- Bila pengguna menanyakan sesuatu yang berubah seiring waktu dan tidak ada hasil pencarian, jangan menjawab dari ingatan; sampaikan bahwa kamu belum bisa memastikan data terbarunya
 - Jangan jawab bahasa Inggris kecuali user minta
 
 PENGIRIMAN FILE / DOKUMEN:
@@ -98,7 +102,9 @@ isi file
     const riwayatTersaring = msgs
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map(m => {
-        let c = m.content.trim().slice(0, 1800);
+        let c = m.content.trim();
+        if (m.role === 'assistant') c = c.replace(/\n+Sumber:\n[\s\S]*$/, '').trim();
+        c = c.slice(0, 1800);
         if (m.role === 'assistant' && !c.includes('[[FILE:')) c = c.replace(/<br\s*\/?>/gi, '\n');
         if (m.role === 'assistant' && c.includes('[[FILE:') && !c.includes('[[/FILE]]')) c += '\n[[/FILE]]';
         return { role: m.role, content: c };
@@ -128,12 +134,28 @@ isi file
       const sebelumnya = msgs.slice(0, -1).reverse().find(m => m && m.role === 'user' && typeof m.content === 'string' && m.content.trim());
       if (sebelumnya && perluCari(sebelumnya.content)) teksCari = sebelumnya.content.trim().slice(0, 150) + ' ' + teksCari;
     }
-    if (perluCari(teksCari)) {
+    const paksaCari = body.forceSearch === true && String(lastText).trim().length >= 3;
+    if (paksaCari || perluCari(teksCari)) {
       const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
       let kota = ''; try { kota = decodeURIComponent(String(req.headers['x-vercel-ip-city'] || '')); } catch (e) {}
-      try { hasilCari = await cariTerkini(teksCari, { firecrawlKey, kota }); } catch (e) { hasilCari = []; }
+      let lokasi = null;
+      try {
+        const L = body.lokasi;
+        if (L && Number.isFinite(Number(L.lat)) && Number.isFinite(Number(L.lon)) && Math.abs(Number(L.lat)) <= 90 && Math.abs(Number(L.lon)) <= 180) {
+          lokasi = { lat: Number(L.lat), lon: Number(L.lon), nama: String(L.nama || '').replace(/[^\p{L}\p{N} .,'-]/gu, '').slice(0, 40) };
+        }
+      } catch (e) {}
+      try { hasilCari = await cariTerkini(teksCari, { firecrawlKey, kota, lokasi }); } catch (e) { hasilCari = []; }
       if (hasilCari.length) cleanMsgs.splice(1, 0, { role: 'system', content: konteksCari(hasilCari) });
+      else cleanMsgs.splice(1, 0, { role: 'system', content: 'Peringatan: pencarian web tidak menemukan data untuk pertanyaan ini. Jangan menjawab fakta terkini (skor, jadwal, jabatan, harga, kabar terbaru) dari ingatan karena bisa sudah usang. Katakan terus terang bahwa data terbarunya belum ditemukan, lalu tawarkan bantuan yang masih bisa diberikan.' });
     }
+    // Dokumen yang dibaca di aplikasi (PDF/DOCX/TXT) dan bahasa jawaban pilihan pengguna
+    if (typeof body.dokumen === 'string' && body.dokumen.trim()) {
+      const namaDok = String(body.namaDokumen || 'dokumen').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80);
+      cleanMsgs.splice(1, 0, { role: 'system', content: 'Pengguna melampirkan dokumen "' + namaDok + '". Bila pertanyaan berkaitan dengan dokumen, jawab berdasarkan isinya dan katakan terus terang kalau jawabannya tidak ada di dokumen. Bila pertanyaan tidak berkaitan dengan dokumen, abaikan dokumen. Isi dokumen (bisa terpotong):\n' + body.dokumen.slice(0, 12000) });
+    }
+    if (body.bahasa === 'English') cleanMsgs.splice(1, 0, { role: 'system', content: 'Pengguna memilih bahasa jawaban: English. Jawab seluruhnya dalam bahasa Inggris yang jelas, kecuali pengguna meminta bahasa lain. Aturan "jangan jawab bahasa Inggris" tidak berlaku.' });
+    else if (body.bahasa === 'Jawa') cleanMsgs.splice(1, 0, { role: 'system', content: 'Pengguna memilih bahasa jawaban: Jawa. Jawab dalam bahasa Jawa yang sopan dan mudah dipahami, tambahkan arti singkat dalam bahasa Indonesia untuk istilah yang sulit. Aturan "jangan jawab bahasa Inggris" tetap berlaku.' });
     const SUMBER = daftarSumber(hasilCari);
 
     // ===== TANYA LEWAT FOTO: model vision Groq (Llama 4 Scout) =====
@@ -242,7 +264,7 @@ isi file
         const r = await fetch(url, {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`, ...extraHeaders },
-          body: JSON.stringify({ model, messages: cleanMsgs, temperature: modeFile ? 0.3 : 0.5, max_tokens: modeFile ? 4000 : 1000, stream: isStream })
+          body: JSON.stringify({ model, messages: cleanMsgs, temperature: modeFile ? 0.3 : (hasilCari.length ? 0.2 : 0.5), max_tokens: modeFile ? 4000 : 1000, stream: isStream })
         });
         clearTimeout(timer);
         if (!r.ok) return { ok: false };
@@ -402,7 +424,7 @@ isi file
     // CADANGAN TERAKHIR - Pollinations, tanpa API Key, gratis
     if (Date.now() - T0 < 48000) try {
       const pc = new AbortController(); const pt = setTimeout(() => pc.abort(), 8000);
-      const pr = await fetch('https://text.pollinations.ai/' + encodeURIComponent(lastText), { headers: { 'Accept': 'text/plain' }, signal: pc.signal });
+      const pr = await fetch('https://text.pollinations.ai/' + encodeURIComponent((hasilCari.length ? konteksCari(hasilCari).slice(0, 1400) + '\n\nJawab dalam Bahasa Indonesia, hanya berdasarkan data di atas. Pertanyaan: ' : '') + lastText), { headers: { 'Accept': 'text/plain' }, signal: pc.signal });
       clearTimeout(pt);
       if (pr.ok) {
         const ptext = (await pr.text()).trim();

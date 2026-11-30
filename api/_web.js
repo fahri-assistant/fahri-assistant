@@ -25,7 +25,20 @@ const WIB = 'Asia/Jakarta';
 
 // ===== Pemicu: kapan pertanyaan butuh info terbaru =====
 export const RE_CARI = /\b(berita|news|terbaru|terkini|hari ini|sekarang|barusan|kemarin|besok|skor|hasil (?:pertandingan|laga|liga)|jadwal|klasemen|harga|kurs|rilis|update|live|2026|2027|pemenang|menang|kalah|bola|liga|timnas|saham|cuaca|viral|trending|tren|populer|heboh|ramai|netizen|fyp|gosip|selebriti|artis|pertandingan|laga|juara|transfer|motogp|f1|formula 1|nba|bwf|bulutangkis|tenis|piala|ucl|premier league|la liga|serie a|bundesliga|dolar|usd|euro|bitcoin|btc|ethereum|kripto|crypto|gempa|peringkat|standings|ihsg|bursa|emas|antam|nasdaq|wall street|dow jones|s&p|minyak|brent|sholat|salat|shalat|imsak|adzan|azan|subuh|maghrib|isya|libur|tanggal merah|cuti bersama|polusi|kualitas udara|aqi|nfl|mlb|nhl|ufc|mma|piala fa|eredivisie|liga belanda|liga portugal|liga saudi|conference league|kualifikasi piala dunia)\b/i;
-export function perluCari(teks) { return RE_CARI.test(String(teks || '')); }
+// Pertanyaan tentang peristiwa/jabatan/kondisi terkini sering TIDAK memuat kata "berita" atau "hari ini",
+// padahal jawabannya cepat basi. Pemicu tambahan ini mencegah AI menjawab dari ingatan lama.
+const RE_PERISTIWA = /\b(pensiun|meninggal|wafat|cerai|menikah|hamil|ditangkap|tersangka|dipecat|mundur|dilantik|terpilih|cedera|hengkang|dikontrak|bergabung|resmi|kontrak baru|comeback|diumumkan|dirilis|tayang|konser|skandal|dugaan|kecelakaan|tewas|korban|demo|unjuk rasa|pemilu|pilkada|pilpres)\b/i;
+const RE_JABATAN = /\b(presiden|wakil presiden|gubernur|bupati|wali kota|walikota|menteri|pelatih|kapolri|panglima|ceo|direktur utama|ketua umum|juara bertahan|top skor|topskor)\b/i;
+const RE_TANYA = /\?|\b(apakah|benarkah|betulkah|kapan|siapa|berapa|sudah|belum|masih|sedang|akan|jadi)\b/i;
+const RE_TANPA_CARI = /\b(kode|coding|program|pemrograman|fungsi|error|bug|python|javascript|html|css|sql|rumus|persamaan|integral|turunan|matematika|hitung|resep|puisi|pantun|cerpen|cerita|esai|essay|surat|terjemah(?:kan)?|artinya|sinonim|antonim|kalimat|grammar|rangkum|ringkas|parafrase|buatkan|tuliskan|soal latihan|flashcard)\b/i;
+export function perluCari(teks) {
+  const t = String(teks || '');
+  if (RE_CARI.test(t)) return true;
+  if (RE_TANPA_CARI.test(t)) return false;
+  if (RE_PERISTIWA.test(t) || RE_JABATAN.test(t)) return true;
+  // nama diri (huruf kapital setelah kata pertama) dalam pertanyaan bernada "kondisi sekarang"
+  return RE_TANYA.test(t) && /\b(masih|sudah|belum|sedang|akan)\b/i.test(t) && /\s[A-Z][a-zà-ÿ]{2,}/.test(t);
+}
 
 const RE_SEGAR = /\b(terbaru|terkini|hari ini|sekarang|barusan|kemarin|viral|trending|heboh|ramai|live|minggu ini)\b/i;
 const RE_VIRAL = /\b(viral|trending|tren|heboh|ramai|netizen|fyp|populer|gosip)\b/i;
@@ -69,7 +82,7 @@ function ymd(offsetHari, pisah = '') {
 
 function wib(iso) {
   try {
-    return new Date(iso).toLocaleString('id-ID', { timeZone: WIB, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+    return new Date(iso).toLocaleString('id-ID', { timeZone: WIB, weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
       .replace(/(\d)\.(\d)/, '$1:$2') + ' WIB';
   } catch (e) { return ''; }
 }
@@ -99,21 +112,33 @@ function kueriBersih(t) {
 }
 
 // ===== 1) Berita: Google News RSS =====
-async function beritaGoogle(q, segar) {
+const BLOK_SUMBER = /facebook|instagram|tiktok|twitter|x\.com|pinterest|quora|blogspot|wordpress|medium\.com|youtube|kaskus|reddit|pejabatpublik|telegram|whatsapp/i;
+const SUMBER_TERPERCAYA = /antara|kompas|detik|cnn|cnbc|tempo|liputan6|kumparan|tribun|bola\.com|bola\.net|goal|sindonews|okezone|republika|media indonesia|metro ?tv|merdeka|suara\.com|viva|jawa ?pos|bbc|reuters|associated press|espn|sky sports|guardian|marca|mundo deportivo|fifa|uefa|motogp|kontan|bisnis\.com|jpnn|inews|idn ?times|tvone|berita ?satu|rri|pikiran rakyat|bolasport|transfermarkt|tirto|katadata|jakarta post|jakarta globe/i;
+const hostDari = u => { try { return new URL(u).hostname; } catch (e) { return ''; } };
+
+function rapikanBerita(items, urutBaru) {
+  let h = items.filter(x => !BLOK_SUMBER.test(x._sumber || '') && !BLOK_SUMBER.test(hostDari(x.url)));
+  const baik = h.filter(x => SUMBER_TERPERCAYA.test(x._sumber || ''));
+  if (baik.length >= 3) h = baik;
+  if (urutBaru) h = h.slice().sort((a, b) => (b._ms || 0) - (a._ms || 0));
+  return h;
+}
+
+async function beritaGoogle(q, segar, hari = 7) {
   const ambilRSS = async (kueri) => {
     const xml = await ambil('https://news.google.com/rss/search?q=' + encodeURIComponent(kueri) + '&hl=id&gl=ID&ceid=ID:id', 6000, {}, 'text');
     if (!xml) return [];
     const out = [];
-    for (const b of (xml.match(/<item>[\s\S]*?<\/item>/g) || []).slice(0, 6)) {
+    for (const b of (xml.match(/<item>[\s\S]*?<\/item>/g) || []).slice(0, 12)) {
       const judul = bersih((b.match(/<title>([\s\S]*?)<\/title>/) || [])[1]);
       const link = bersih((b.match(/<link>([\s\S]*?)<\/link>/) || [])[1]);
       const sumber = bersih((b.match(/<source[^>]*>([\s\S]*?)<\/source>/) || [])[1]);
       const tgl = bersih((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1]);
-      if (judul && link) out.push({ title: judul, url: link, snippet: [sumber, tgl ? wib(tgl) : ''].filter(Boolean).join(' • ') });
+      if (judul && link) out.push({ title: judul, url: link, snippet: [sumber, tgl ? wib(tgl) : ''].filter(Boolean).join(' • '), _sumber: sumber, _ms: Date.parse(tgl) || 0 });
     }
-    return out;
+    return rapikanBerita(out, segar).slice(0, 6);
   };
-  let h = await ambilRSS(segar ? q + ' when:7d' : q);
+  let h = await ambilRSS(segar ? q + ' when:' + hari + 'd' : q);
   if (!h.length && segar) h = await ambilRSS(q);
   return h;
 }
@@ -179,6 +204,49 @@ const OLAHRAGA = [
   { re: /\b(ufc|mma)\b/i, jalur: 'mma/ufc', nama: 'UFC', web: 'https://www.espn.com/mma/schedule' }
 ];
 
+// Nama tim -> liga tempat bermain, supaya "Barcelona sedang main?" langsung menampilkan skor dan jadwal tim itu
+const LIGA_NAMA = { 'esp.1': 'La Liga', 'eng.1': 'Liga Inggris', 'ita.1': 'Serie A', 'ger.1': 'Bundesliga', 'fra.1': 'Ligue 1', 'ned.1': 'Eredivisie', 'por.1': 'Liga Portugal', 'ksa.1': 'Liga Saudi', 'usa.1': 'MLS', 'idn.1': 'Liga 1 Indonesia', 'uefa.champions': 'Liga Champions', 'uefa.europa': 'Liga Europa' };
+const TIM = [
+  ['barcelona|barca|fc barcelona', 'esp.1', 'Barcelona'], ['real madrid', 'esp.1', 'Real Madrid'], ['atletico madrid|atletico', 'esp.1', 'Atletico'],
+  ['sevilla', 'esp.1', 'Sevilla'], ['valencia', 'esp.1', 'Valencia'], ['villarreal', 'esp.1', 'Villarreal'], ['athletic bilbao|athletic club', 'esp.1', 'Athletic'],
+  ['real sociedad', 'esp.1', 'Real Sociedad'], ['real betis|betis', 'esp.1', 'Betis'],
+  ['manchester united|man united|man utd', 'eng.1', 'Manchester United'], ['manchester city|man city', 'eng.1', 'Manchester City'], ['liverpool', 'eng.1', 'Liverpool'],
+  ['arsenal', 'eng.1', 'Arsenal'], ['chelsea', 'eng.1', 'Chelsea'], ['tottenham|tottenham hotspur', 'eng.1', 'Tottenham'], ['newcastle', 'eng.1', 'Newcastle'],
+  ['aston villa', 'eng.1', 'Aston Villa'], ['west ham', 'eng.1', 'West Ham'],
+  ['juventus|juve', 'ita.1', 'Juventus'], ['inter milan|internazionale', 'ita.1', 'Inter'], ['ac milan', 'ita.1', 'Milan'], ['napoli', 'ita.1', 'Napoli'],
+  ['as roma', 'ita.1', 'Roma'], ['lazio', 'ita.1', 'Lazio'], ['atalanta', 'ita.1', 'Atalanta'],
+  ['bayern munich|bayern munchen|bayern', 'ger.1', 'Bayern'], ['borussia dortmund|dortmund', 'ger.1', 'Dortmund'], ['leverkusen', 'ger.1', 'Leverkusen'], ['rb leipzig|leipzig', 'ger.1', 'Leipzig'],
+  ['psg|paris saint-germain|paris saint germain', 'fra.1', 'Paris Saint-Germain'], ['marseille', 'fra.1', 'Marseille'],
+  ['ajax', 'ned.1', 'Ajax'], ['benfica', 'por.1', 'Benfica'], ['fc porto', 'por.1', 'Porto'], ['sporting cp|sporting lisbon', 'por.1', 'Sporting'],
+  ['al nassr', 'ksa.1', 'Nassr'], ['al hilal', 'ksa.1', 'Hilal'], ['inter miami', 'usa.1', 'Inter Miami'],
+  ['persib', 'idn.1', 'Persib'], ['persija', 'idn.1', 'Persija'], ['persebaya', 'idn.1', 'Persebaya'], ['arema', 'idn.1', 'Arema'], ['psm makassar|psm', 'idn.1', 'PSM'],
+  ['bali united', 'idn.1', 'Bali United'], ['persis solo|persis', 'idn.1', 'Persis'], ['madura united', 'idn.1', 'Madura'], ['borneo fc|borneo', 'idn.1', 'Borneo'],
+  ['dewa united', 'idn.1', 'Dewa United'], ['psis semarang|psis', 'idn.1', 'PSIS'], ['persik kediri|persik', 'idn.1', 'Persik'], ['semen padang', 'idn.1', 'Semen Padang'],
+  ['malut united', 'idn.1', 'Malut'], ['persita', 'idn.1', 'Persita']
+];
+const TIM_NBA = [['lakers', 'Lakers'], ['warriors', 'Warriors'], ['celtics', 'Celtics'], ['bulls', 'Bulls'], ['knicks', 'Knicks'], ['mavericks', 'Mavericks'], ['bucks', 'Bucks'], ['nuggets', 'Nuggets'], ['thunder', 'Thunder']];
+function timOlahraga(t) {
+  const peta = new Map();
+  const tambahTim = (jalur, nama, web, ligaNama) => {
+    const e = peta.get(jalur) || { jalur, namas: [], web, ligaNama };
+    if (!e.namas.includes(nama)) e.namas.push(nama);
+    peta.set(jalur, e);
+  };
+  for (const [pola, slug, nama] of TIM) {
+    if (!new RegExp('\\b(?:' + pola + ')\\b', 'i').test(t)) continue;
+    const daftar = slug === 'idn.1' ? [slug] : [slug, 'uefa.champions', 'uefa.europa'];
+    for (const sl of daftar) tambahTim('soccer/' + sl, nama, SOC(sl), LIGA_NAMA[sl]);
+  }
+  for (const [pola, nama] of TIM_NBA) {
+    if (new RegExp('\\b' + pola + '\\b', 'i').test(t) && /\b(nba|basket|skor|jadwal|main|pertandingan|hasil)\b/i.test(t)) tambahTim('basketball/nba', nama, 'https://www.espn.com/nba/scoreboard', 'NBA');
+  }
+  return [...peta.values()].map(e => ({
+    jalur: e.jalur, nama: e.namas.join(' / ') + ' (' + e.ligaNama + ')', web: e.web, hari: 14,
+    saring: new RegExp(e.namas.map(n => n.replace(/ /g, '\\s')).join('|'), 'i')
+  }));
+}
+const normHuruf = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
 function ringkasEvent(e) {
   const k = (e.competitions && e.competitions[0]) || {};
   const tim = (k.competitors || []).slice().sort((a, b) => (a.homeAway === 'home' ? 0 : 1) - (b.homeAway === 'home' ? 0 : 1));
@@ -196,7 +264,7 @@ function ringkasEvent(e) {
 
 async function skorOlahraga(o) {
   const j = await ambil('https://site.api.espn.com/apis/site/v2/sports/' + o.jalur + '/scoreboard?limit=100&dates=' + ymd(-(o.hari || 3)) + '-' + ymd(o.hari || 3), 6500);
-  const ev = ((j && j.events) || []).filter(e => !o.saring || o.saring.test((e.name || '') + ' ' + (e.shortName || '')));
+  const ev = ((j && j.events) || []).filter(e => !o.saring || o.saring.test(normHuruf((e.name || '') + ' ' + (e.shortName || '') + ' ' + (((e.competitions && e.competitions[0] && e.competitions[0].competitors) || []).map(c => (c.team && c.team.displayName) || '').join(' ')))));
   if (!ev.length) return [];
   const st = e => (e.status && e.status.type && e.status.type.state) || '';
   const urut = ev.slice().sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -271,8 +339,9 @@ function kotaDariTeks(t) {
 
 async function cuaca(kota) {
   if (!kota) return [];
-  const g = await ambil('https://geocoding-api.open-meteo.com/v1/search?count=1&language=id&format=json&name=' + encodeURIComponent(kota), 5000);
-  const p = g && g.results && g.results[0];
+  let p;
+  if (typeof kota === 'object') p = { name: kota.nama || 'lokasi Anda', latitude: kota.lat, longitude: kota.lon };
+  else { const g = await ambil('https://geocoding-api.open-meteo.com/v1/search?count=1&language=id&format=json&name=' + encodeURIComponent(kota), 5000); p = g && g.results && g.results[0]; }
   if (!p) return [];
   const j = await ambil('https://api.open-meteo.com/v1/forecast?latitude=' + p.latitude + '&longitude=' + p.longitude +
     '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3', 6000);
@@ -323,8 +392,9 @@ async function firecrawl(q, key) {
   return web.slice(0, 5).map(w => ({
     title: String(w.title || w.url || '').slice(0, 160),
     url: String(w.url || ''),
+    baca: true,
     snippet: String(w.description || w.snippet || w.markdown || '').replace(/\s+/g, ' ').slice(0, 350)
-  })).filter(w => w.url);
+  })).filter(w => w.url && !BLOK_SUMBER.test(hostDari(w.url)));
 }
 
 // ===== 11) Saham, indeks, emas, minyak: Yahoo Finance (API tidak resmi) =====
@@ -418,11 +488,15 @@ async function geo(kota) {
 // ===== 14) Jadwal sholat: Aladhan (metode Kemenag RI) =====
 async function sholat(kota) {
   if (!kota) return [];
-  const j = await ambil('https://api.aladhan.com/v1/timingsByCity?method=20&country=Indonesia&city=' + encodeURIComponent(kota), 6000);
+  const nm = typeof kota === 'object' ? (kota.nama || 'lokasi Anda') : kota;
+  const dalamIndo = typeof kota === 'object' && kota.lat > -11.5 && kota.lat < 6.5 && kota.lon > 94.5 && kota.lon < 141.5;
+  const j = await ambil(typeof kota === 'object'
+    ? 'https://api.aladhan.com/v1/timings?latitude=' + kota.lat + '&longitude=' + kota.lon + (dalamIndo ? '&method=20' : '')
+    : 'https://api.aladhan.com/v1/timingsByCity?method=20&country=Indonesia&city=' + encodeURIComponent(kota), 6000);
   const tm = j && j.data && j.data.timings;
   if (!tm) return [];
   const f = k => String(tm[k] || '').slice(0, 5);
-  return [{ title: 'Jadwal sholat ' + kota + ' (Aladhan, metode Kemenag RI)', url: 'https://aladhan.com',
+  return [{ title: 'Jadwal sholat ' + nm + ' (Aladhan' + (typeof kota === 'object' && !dalamIndo ? '' : ', metode Kemenag RI') + ')', url: 'https://aladhan.com',
     snippet: 'Tanggal ' + ((j.data.date && j.data.date.readable) || 'hari ini') + ' (waktu setempat):\nImsak ' + f('Imsak') + ', Subuh ' + f('Fajr') + ', Terbit ' + f('Sunrise') + ', Dzuhur ' + f('Dhuhr') + ', Ashar ' + f('Asr') + ', Maghrib ' + f('Maghrib') + ', Isya ' + f('Isha') }];
 }
 
@@ -449,7 +523,7 @@ function kategoriAQI(n) {
 }
 async function udara(kota) {
   if (!kota) return [];
-  const p = await geo(kota);
+  const p = typeof kota === 'object' ? { name: kota.nama || 'lokasi Anda', latitude: kota.lat, longitude: kota.lon } : await geo(kota);
   if (!p) return [];
   const j = await ambil('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + p.latitude + '&longitude=' + p.longitude + '&current=us_aqi,pm2_5,pm10&timezone=auto', 6000);
   const c = j && j.current;
@@ -492,7 +566,7 @@ async function rssMedia(url, nama, q, maks) {
   const skor = x => kata.reduce((n, w) => n + ((x.title + ' ' + x.desk).toLowerCase().includes(w) ? 1 : 0), 0);
   let pilih = kata.length ? item.filter(x => skor(x) > 0).sort((a, b) => skor(b) - skor(a)) : [];
   if (!pilih.length) pilih = item;
-  return pilih.slice(0, maks).map(x => ({ title: x.title, url: x.url, snippet: [nama, x.tgl ? wib(x.tgl) : '', x.desk].filter(Boolean).join(' • ') }));
+  return pilih.slice(0, maks).map(x => ({ title: x.title, url: x.url, baca: true, snippet: [nama, x.tgl ? wib(x.tgl) : '', x.desk].filter(Boolean).join(' • ') }));
 }
 async function rssGabung(t) {
   const q = kueriBersih(t) || String(t || '').slice(0, 120);
@@ -502,6 +576,25 @@ async function rssGabung(t) {
     rssMedia('https://www.cnnindonesia.com/' + tp.cnn + '/rss', 'CNN Indonesia', q, 4)
   ]);
   return [...a, ...c];
+}
+
+// Judul saja sering membuat AI menebak. Untuk beberapa hasil dengan tautan langsung ke situs media,
+// ambil beberapa paragraf awal artikel agar jawaban berdasar isi, bukan sekadar judul.
+async function isiArtikel(url) {
+  let html = await ambil(url, 4500, { headers: { 'User-Agent': UA_BROWSER, 'Accept-Language': 'id,en;q=0.8' } }, 'text');
+  if (!html) return '';
+  html = html.slice(0, 400000).replace(/<(script|style|noscript|svg|header|footer|nav|aside|form)[\s\S]*?<\/\1>/gi, ' ');
+  const paragraf = (html.match(/<p[^>]*>[\s\S]*?<\/p>/gi) || []).map(bersih)
+    .filter(p => p.length > 70 && !/cookie|langganan|baca juga|iklan|hak cipta|copyright|ikuti kami/i.test(p));
+  return paragraf.slice(0, 4).join(' ').slice(0, 900);
+}
+async function perkayaIsi(daftar) {
+  const calon = daftar.filter(h => h.baca && h.url && !h.diperkaya).slice(0, 3);
+  await Promise.all(calon.map(async h => {
+    h.diperkaya = true;
+    const isi = await isiArtikel(h.url);
+    if (isi) h.snippet = (h.snippet ? h.snippet + ' | ' : '') + 'Isi artikel: ' + isi;
+  }));
 }
 
 // ===== Pengatur: pilih sumber sesuai isi pertanyaan, jalankan paralel =====
@@ -514,16 +607,19 @@ export async function cariTerkini(teks, opsi = {}) {
   const tambah = (p, fn) => tugas.push({ p, fn });
 
   // Prioritas 1: data langsung yang spesifik
-  const liga = OLAHRAGA.filter(o => o.re.test(t)).slice(0, 2);
+  const liga = [...OLAHRAGA.filter(o => o.re.test(t)).slice(0, 2), ...timOlahraga(t)].slice(0, 5);
   for (const o of liga) {
-    tambah(1, () => cache('skor:' + o.jalur, 60000, () => skorOlahraga(o)));
+    tambah(1, () => cache('skor:' + o.jalur + ':' + String(o.saring || ''), 60000, () => skorOlahraga(o)));
     if (RE_KLASEMEN.test(t) && o.jalur.startsWith('soccer/')) tambah(1, () => cache('klas:' + o.jalur, 300000, () => klasemen(o)));
   }
   if (RE_KURS.test(t)) tambah(1, () => cache('kurs:' + JSON.stringify(cariKonversi(t) || ''), 300000, () => kurs(t)));
   if (RE_KRIPTO.test(t)) tambah(1, () => cache('kripto:' + KOIN.filter(k => k.re.test(t)).map(k => k.id).join(','), 60000, () => kripto(t)));
+  const lokasiOk = opsi.lokasi && Number.isFinite(opsi.lokasi.lat) && Number.isFinite(opsi.lokasi.lon) ? opsi.lokasi : null;
+  const kotaCadangan = () => lokasiOk || String(opsi.kota || '').trim();
+  const kunciKota = x => (typeof x === 'object' ? x.lat.toFixed(2) + ',' + x.lon.toFixed(2) : String(x).toLowerCase());
   if (RE_CUACA.test(t)) {
-    const kota = kotaDariTeks(t) || String(opsi.kota || '').trim();
-    if (kota) tambah(1, () => cache('cuaca:' + kota.toLowerCase(), 600000, () => cuaca(kota)));
+    const kota = kotaDariTeks(t) || kotaCadangan();
+    if (kota) tambah(1, () => cache('cuaca:' + kunciKota(kota), 600000, () => cuaca(kota)));
   }
   if (RE_GEMPA.test(t)) tambah(1, () => cache('gempa', 120000, gempa));
 
@@ -537,20 +633,21 @@ export async function cariTerkini(teks, opsi = {}) {
   const dPasar = daftarPasar(t);
   if (dPasar.length) tambah(1, () => cache('pasar:' + dPasar.map(d => d.s).join(','), 120000, () => pasar(dPasar)));
   if (RE_SHOLAT.test(t)) {
-    const kotaS = kotaSetelah(t, 'sholat|salat|shalat|imsak|adzan|azan|subuh|maghrib|isya|dzuhur|zuhur|ashar') || String(opsi.kota || '').trim();
-    if (kotaS) tambah(1, () => cache('sholat:' + kotaS.toLowerCase(), 3600000, () => sholat(kotaS)));
+    const kotaS = kotaSetelah(t, 'sholat|salat|shalat|imsak|adzan|azan|subuh|maghrib|isya|dzuhur|zuhur|ashar') || kotaCadangan();
+    if (kotaS) tambah(1, () => cache('sholat:' + kunciKota(kotaS), 3600000, () => sholat(kotaS)));
   }
   if (RE_LIBUR.test(t)) tambah(1, () => cache('libur', 3600000, libur));
   if (RE_UDARA.test(t)) {
-    const kotaU = kotaSetelah(t, 'polusi|kualitas udara|aqi|udara') || String(opsi.kota || '').trim();
-    if (kotaU) tambah(1, () => cache('udara:' + kotaU.toLowerCase(), 600000, () => udara(kotaU)));
+    const kotaU = kotaSetelah(t, 'polusi|kualitas udara|aqi|udara') || kotaCadangan();
+    if (kotaU) tambah(1, () => cache('udara:' + kunciKota(kotaU), 600000, () => udara(kotaU)));
   }
   if (RE_PROFIL.test(t)) tambah(3, () => cache('wikiringkas:' + q, 3600000, () => wikiRingkas(q)));
   const adaData = tugas.some(x => x.p === 1);
   if (!adaData || RE_VIRAL.test(t) || /\b(berita|news)\b/i.test(t)) tambah(4, () => cache('rss:' + t.slice(0, 80), 180000, () => rssGabung(t)));
 
   // Prioritas 4: berita (selalu)
-  tambah(4, () => cache('berita:' + q + ':' + segar, 120000, () => beritaGoogle(q, segar)));
+  const faktaTerkini = segar || RE_PERISTIWA.test(t) || RE_JABATAN.test(t);
+  tambah(4, () => cache('berita:' + q + ':' + faktaTerkini, 120000, () => beritaGoogle(q, faktaTerkini, segar ? 7 : 30)));
 
   // Prioritas 5-6: pencarian umum dan teknologi
   if (opsi.firecrawlKey) tambah(5, () => firecrawl(t, opsi.firecrawlKey));
@@ -564,7 +661,9 @@ export async function cariTerkini(teks, opsi = {}) {
 
   selesai.sort((a, b) => a.p - b.p);
   const lihat = new Set();
-  return selesai.flatMap(s => s.h).filter(h => { const k = h.url + '|' + h.title; return h.url && !lihat.has(k) && lihat.add(k); }).slice(0, 16);
+  const akhir = selesai.flatMap(s => s.h).filter(h => { const k = h.url + '|' + h.title; return h.url && !lihat.has(k) && lihat.add(k); }).slice(0, 16);
+  if (!adaData || RE_VIRAL.test(t)) await perkayaIsi(akhir);
+  return akhir;
 }
 
 // ===== Dipakai menu "Cari Info" (api/cari.js): panggil satu sumber langsung =====
@@ -577,7 +676,7 @@ export async function cariSumber(nama, q, opsi = {}) {
       return [...(a || []), ...b];
     }
     case 'olahraga': {
-      const ls = OLAHRAGA.filter(o => o.re.test(q)).slice(0, 2);
+      const ls = [...OLAHRAGA.filter(o => o.re.test(q)).slice(0, 2), ...timOlahraga(q)].slice(0, 5);
       if (!ls.length) return beritaGoogle(q || 'olahraga', true);
       const bag = await Promise.all(ls.flatMap(o => [skorOlahraga(o)].concat(RE_KLASEMEN.test(q) && o.jalur.startsWith('soccer/') ? [klasemen(o)] : [])));
       return bag.flat();
