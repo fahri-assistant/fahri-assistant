@@ -586,16 +586,8 @@ try{var savedTheme=localStorage.getItem('fahri_theme')||'original';if(!localStor
   }
   window.__f_addSuggest=addSuggest;
   function addSuggest(afterEl){
+    /* Saran statis dihapus; diganti tombol "Cek terbaru" di tiap jawaban. */
     var old = document.querySelector('.suggest-wrap'); if(old) old.remove();
-    var wrap = document.createElement('div'); wrap.className = 'suggest-wrap';
-    var title = document.createElement('div'); title.className = 'suggest-title'; title.textContent = 'Saran pertanyaan:';
-    var grid = document.createElement('div'); grid.className = 'suggest-grid';
-    ['✨ Jelaskan lebih lanjut','🔍 Berikan contoh konkret','❓ Apa langkah selanjutnya?'].forEach(function(t){
-      var c = document.createElement('div'); c.className = 'suggest-card'; c.textContent = t;
-      c.onclick = function(){ inputEl.value = t.replace(/✨|🔍|❓/g,'').trim(); inputEl.focus(); };
-      grid.appendChild(c);
-    });
-    wrap.appendChild(title); wrap.appendChild(grid); afterEl.after(wrap);
   }
   window.__f_typeInto=typeInto;
   function typeInto(bubble, html, plain, onDone){
@@ -794,7 +786,7 @@ function buildDrawer(){
     if(a==='bahasa'){ var x=prompt('1 = Indonesia\n2 = English\n3 = Jawa'); if(x==='2') alert('English aktif!'); else if(x==='3') alert('Jawa aktif!'); else alert('Indonesia aktif!'); }
     if(a==='bagikan'){ if(navigator.share) navigator.share({title:'Fahri Assistant', url:location.href}); else alert('Copy link: '+location.href); }
     if(a==='bantuan') alert('CARA PAKAI:\n1. Ketik untuk chat\n2. 📎 Kirim foto / PDF untuk dirangkum\n3. 🎤 Ngomong jadi teks\n4. 🃏 Flashcards buat hafalan\n5. 📄 Template Cepat buat surat / caption\n6. ✅ To-Do buat tugas\n7. 🔖 Bookmark jawaban bagus\n8. 🌐 Auto Translate di garis 3');
-    if(a==='tentang') alert('Fahri Assistant v1.4.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Rangkum PDF, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.\n\nDibuat untuk umum.');
+    if(a==='tentang') alert('Fahri Assistant v1.4.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.\n\nDibuat untuk umum.');
     if(a==='hapus'){ if(confirm('Yakin hapus SEMUA chat?')){ var ch=window.__f_getChat(); if(ch) ch.innerHTML=''; } }
   });
   if(localStorage.getItem('fahri_light')==='1') document.body.classList.add('f-light');
@@ -884,7 +876,7 @@ function openTemplate(){
 function buildQuick(){
   if(document.getElementById('f-quick-bar')) return; var inp=getInp(); if(!inp) return;
   var bar=document.createElement('div'); bar.id='f-quick-bar';
-  bar.innerHTML='<button class="f-quick" id="f-q-flash">🃏 Flashcards</button><button class="f-quick" id="f-q-template">📄 Template Cepat</button><button class="f-quick" id="f-q-todo">✅ To-Do / Tugas</button><button class="f-quick" id="f-q-pdf">📋 Rangkum PDF</button>';
+  bar.innerHTML='<button class="f-quick" id="f-q-flash">🃏 Flashcards</button><button class="f-quick" id="f-q-template">📄 Template Cepat</button><button class="f-quick" id="f-q-todo">✅ To-Do / Tugas</button><button class="f-quick" id="f-q-pdf">📋 Baca Dokumen</button>';
   if(inp.parentElement) inp.parentElement.parentNode.insertBefore(bar,inp.parentElement);
   document.getElementById('f-q-flash').onclick=openFlash;
   document.getElementById('f-q-template').onclick=openTemplate;
@@ -895,29 +887,18 @@ function getModePrefix(){ var m=localStorage.getItem('fahri_mode')||'belajar'; v
 function buildModeBar(){
   if(document.getElementById('f-mode-bar')) return; var inp=getInp(); if(!inp) return;
   var bar=document.createElement('div'); bar.id='f-mode-bar'; var mode=localStorage.getItem('fahri_mode')||'belajar';
-  bar.innerHTML='<button class="f-mode '+(mode==='belajar'?'on':'')+'" data-m="belajar">🧠 Mode Belajar</button><button class="f-mode '+(mode==='cepat'?'on':'')+'" data-m="cepat">⚡ Mode Cepat</button><button class="f-fix" id="f-fix-btn">✍️ Perbaiki Tulisan</button>';
+  bar.innerHTML='<button class="f-mode '+(mode==='belajar'?'on':'')+'" data-m="belajar">🧠 Mode Belajar</button><button class="f-mode '+(mode==='cepat'?'on':'')+'" data-m="cepat">⚡ Mode Cepat</button>';
   if(inp.parentElement) inp.parentElement.parentNode.insertBefore(bar,inp.parentElement);
   bar.addEventListener('click',function(e){ var b=e.target.closest('[data-m]'); if(b){ localStorage.setItem('fahri_mode',b.getAttribute('data-m')); bar.querySelectorAll('.f-mode').forEach(function(x){x.classList.remove('on');}); b.classList.add('on'); } });
-  document.getElementById('f-fix-btn').onclick=function(){
-    var inp2=getInp(); if(!inp2||!inp2.value.trim()) return alert('Ketik dulu yang mau diperbaiki.');
-    var t=inp2.value.trim(); t=t.replace(/\s+/g,' ').replace(/\s+([,.!?])/g,'$1').replace(/([,.!?])([A-Za-z])/g,'$1 $2');
-    t=t.replace(/\bgw\b/gi,'saya').replace(/\bga\b/gi,'tidak').replace(/\bgk\b/gi,'tidak').replace(/\bknp\b/gi,'kenapa').replace(/\bbgt\b/gi,'banget').replace(/\bdgn\b/gi,'dengan').replace(/\byng\b/gi,'yang').replace(/\btdk\b/gi,'tidak').replace(/\bsdh\b/gi,'sudah').replace(/\bblm\b/gi,'belum');
-    t=t.charAt(0).toUpperCase()+t.slice(1); if(!/[.!?]$/.test(t)) t+='.';
-    inp2.value=t; inp2.focus(); alert('✅ Tulisan diperbaiki!\n\n'+t);
-  };
 }
 function startVoice(){ var Rec=window.SpeechRecognition||window.webkitSpeechRecognition; var inp=getInp(); if(!Rec) return alert('Voice belum support, coba Chrome Android.'); if(!inp) return; var r=new Rec(); r.lang='id-ID'; r.onresult=function(e){ inp.value=e.results[0][0].transcript; inp.focus(); }; r.start(); alert('🎤 Ngomong sekarang...'); }
 function buildChat(){
   if(document.getElementById('f-file')) return; var inp=getInp(); if(!inp) return;
-  var file=document.createElement('input'); file.type='file'; file.id='f-file'; file.accept='image/*,.pdf,.doc,.docx,.txt'; file.style.display='none'; document.body.appendChild(file);
+  var file=document.createElement('input'); file.type='file'; file.id='f-file'; file.accept='image/*,.pdf,.doc,.docx,.txt,.md,.csv'; file.style.display='none'; document.body.appendChild(file);
   file.onchange=function(){
     var f=file.files[0]; if(!f) return;
-    var isPdf=f.name.toLowerCase().endsWith('.pdf')||f.type.includes('pdf')||f.type.includes('document')||f.type.includes('text');
-    if(isPdf){
-      var chat=getChat(); var d=document.createElement('div'); d.style.cssText='text-align:right;margin:10px 0'; d.innerHTML='<div style="display:inline-block;background:#8b5cf6;color:#fff;padding:10px 14px;border-radius:14px;font-size:13px">📄 '+f.name+'<br><span style="font-size:11px;opacity:.8">Dipilih (isi PDF belum bisa dibaca)</span></div>'; chat.appendChild(d);
-      if(!document.getElementById('f-vision-bar')){ var bar=document.createElement('div'); bar.id='f-vision-bar'; bar.className='f-vision-bar'; bar.innerHTML='<button class="f-vision-chip" data-cmd="Rangkum dokumen ini secara lengkap beserta poin-poin pentingnya">📋 Rangkum Dokumen Ini</button><button class="f-vision-chip" data-cmd="Jelaskan isi dokumen ini dengan bahasa sederhana">🔍 Jelaskan Dokumen</button><button class="f-vision-chip" data-cmd="Susunlah 5 soal latihan berdasarkan dokumen ini">✍️ Susun Soal Latihan</button><button class="f-vision-chip" data-cmd="Terjemahkan dokumen ini">🌐 Terjemahkan</button>'; if(inp.parentElement) inp.parentElement.parentNode.insertBefore(bar,inp.parentElement); bar.addEventListener('click',function(e){var b=e.target.closest('[data-cmd]'); if(!b) return; inp.value=getModePrefix()+b.getAttribute('data-cmd')+' (File: '+f.name+')'; inp.focus();}); }
-      addBubble('PDF "'+f.name+'" sudah dipilih, tapi aku belum bisa membaca isi file PDF. Tempel teks yang ingin dirangkum di kolom ketik, lalu kirim.','ai'); inp.focus(); return;
-    }
+    var isPdf=/\.(pdf|docx?|txt|md|csv)$/i.test(f.name)||f.type.includes('pdf')||f.type.includes('document')||f.type.includes('text');
+    if(isPdf){ if(window.__f_bacaDokumen) window.__f_bacaDokumen(f); else addBubble('Pembaca dokumen belum siap, coba lagi sebentar.','ai'); return; }
     var r=new FileReader();
     r.onload=function(){
       var chat2=getChat(); var d2=document.createElement('div'); d2.style.cssText='text-align:right;margin:10px 0'; d2.innerHTML='<img src="'+r.result+'" style="max-width:220px;border-radius:14px;display:block;margin-left:auto"><div style="font-size:12px;opacity:.7">📎 Foto siap!</div>'; window.__f_fotoPreview(r.result); chat2.scrollTop=chat2.scrollHeight;
@@ -1182,7 +1163,7 @@ document.addEventListener('click', function(e){
   }
   if(a==='tentang'){
     e.preventDefault(); e.stopPropagation();
-    showAppPopup({icon:'ℹ️', title:'Tentang Aplikasi', msg:'Fahri Assistant v1.4.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Rangkum PDF, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.', showCancel:false});
+    showAppPopup({icon:'ℹ️', title:'Tentang Aplikasi', msg:'Fahri Assistant v1.4.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.', showCancel:false});
   }
   if(a==='bagikan'){
     e.preventDefault(); e.stopPropagation();
@@ -1272,36 +1253,7 @@ setInterval(function(){
 // Auto-save tiap 30 detik
 setInterval(saveSesi, 30000);
 
-// --- 2. NGOBROL SUARA ---
-function openNgobrol(){
-  var ov=document.createElement('div'); ov.className='f-app-overlay';
-  ov.innerHTML='<div class="f-app-popup"><div class="f-voice-box"><div class="f-voice-circle" id="f-vc">🎙️</div><div style="font-weight:800;font-size:16px">Percakapan Suara</div><div id="f-v-status" style="font-size:13px;opacity:.7;margin:8px 0">Tekan tombol mikrofon untuk mulai berbicara</div><div id="f-v-teks" style="font-size:13px;background:#222;padding:10px;border-radius:10px;min-height:40px;text-align:left">...</div></div><div class="f-ap-btns" style="margin-top:14px"><button class="f-ap-batal" id="f-v-tutup">Tutup</button><button class="f-ap-oke" id="f-v-mulai">🎙️ Mulai Ngobrol</button></div></div>';
-  document.body.appendChild(ov);
-  ov.addEventListener('click',function(e){ if(e.target===ov){ ov.remove(); if(window.speechSynthesis) window.speechSynthesis.cancel(); } });
-  document.getElementById('f-v-tutup').onclick=function(){ ov.remove(); if(window.speechSynthesis) window.speechSynthesis.cancel(); };
-  var listening=false; var Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
-  document.getElementById('f-v-mulai').onclick=function(){
-    if(!Rec){ document.getElementById('f-v-status').textContent='Voice belum support, coba Chrome Android.'; return; }
-    var r=new Rec(); r.lang='id-ID'; r.interimResults=false;
-    document.getElementById('f-vc').classList.add('listening');
-    document.getElementById('f-v-status').textContent='🎧 Mendengarkan... Ngomong sekarang!';
-    r.onresult=function(e){
-      var txt=e.results[0][0].transcript;
-      document.getElementById('f-v-teks').textContent='Kamu: '+txt;
-      document.getElementById('f-v-status').textContent='AI sedang mikir...';
-      document.getElementById('f-vc').classList.remove('listening');
-      // Masukkan ke kolom chat biar AI jawab, lalu bacakan jawabannya
-      var inp=getInp(); if(inp){ inp.value=txt; }
-      setTimeout(function(){
-        document.getElementById('f-v-status').textContent='✅ Teks telah dimasukkan ke kolom pesan. Tekan kirim, atau minta saya membacakannya.';
-        // Coba bacakan respon singkat
-        window.__f_bicara('Baik, saya telah menerima: '+txt+'. Silakan kirim melalui kolom pesan agar saya dapat menjawab dengan lengkap.');
-      }, 800);
-    };
-    r.onerror=function(){ document.getElementById('f-v-status').textContent='Mikrofon belum berfungsi. Silakan coba kembali.'; document.getElementById('f-vc').classList.remove('listening'); };
-    r.start();
-  };
-}
+// --- 2. NGOBROL SUARA: versi lengkap (dengar, jawab, bacakan, ulang) ada di blok SUARA DUA ARAH v2 di akhir halaman ---
 // Tombol Percakapan Suara tidak lagi di kolom ketik; sudah ada di menu Fitur
 
 // --- 3. BUAT GAMBAR AI + EDIT FOTO ---
@@ -1477,8 +1429,9 @@ setInterval(function(){
   if(!document.getElementById('f-q-gambar')){
     var b1=document.createElement('button'); b1.className='f-quick'; b1.id='f-q-gambar'; b1.textContent='🎨 Buat Gambar'; b1.onclick=openBuatGambar; bar.appendChild(b1);
     var b2=document.createElement('button'); b2.className='f-quick'; b2.id='f-q-edit'; b2.textContent='✏️ Edit Foto'; b2.onclick=openEditFoto; bar.appendChild(b2);
-    var b3=document.createElement('button'); b3.className='f-quick'; b3.id='f-q-web'; b3.textContent='🌐 Ringkas Wikipedia'; b3.onclick=openCariWeb; bar.appendChild(b3);
+    var b3=document.createElement('button'); b3.className='f-quick'; b3.id='f-q-web'; b3.textContent='🌐 Cari Info'; b3.onclick=openCariWeb; bar.appendChild(b3);
     var b4=document.createElement('button'); b4.className='f-quick'; b4.id='f-q-info'; b4.textContent='🔥 Info Terkini'; b4.onclick=openInfoTerkini; bar.appendChild(b4);
+    var b5=document.createElement('button'); b5.className='f-quick'; b5.id='f-q-ngobrol'; b5.textContent='🎙️ Percakapan Suara'; b5.onclick=function(){ if(window.openNgobrol) window.openNgobrol(); }; bar.appendChild(b5);
   }
 }, 1000);
 
@@ -1672,16 +1625,17 @@ function buildSheet(){
     +'<button data-f="flash"><span>🃏</span>Flashcards</button>'
     +'<button data-f="template"><span>📄</span>Template</button>'
     +'<button data-f="todo"><span>✅</span>To-Do</button>'
-    +'<button data-f="pdf"><span>📋</span>Rangkum PDF</button>'
+    +'<button data-f="pdf"><span>📋</span>Baca Dokumen</button>'
     +'<button data-f="gambar"><span>🎨</span>Buat Gambar</button>'
     +'<button data-f="edit"><span>✏️</span>Edit Foto</button>'
     +'<button data-f="web"><span>🌐</span>Cari Web</button>'
+    +'<button data-f="info"><span>🔥</span>Info Terkini</button>'
     +'<button data-f="ngobrol"><span>🎙️</span>Percakapan Suara</button>'
     +'<button data-f="cari"><span>🔍</span>Cari Chat</button>'
     +'<button data-f="simpan"><span>📌</span>Tersimpan</button>'
     +'<button data-f="export"><span>📤</span>Export</button>'
     +'<button data-f="baru"><span>➕</span>Chat Baru</button>'
-    +'</div><div style="font-size:12px;font-weight:800;opacity:.6;margin:10px 0 6px">MODE</div><div class="f-sheet-row"><button id="f-mode-belajar" style="background:#8b5cf6;color:#fff">🧠 Mode Belajar</button><button id="f-mode-cepat" style="background:#333;color:#fff">⚡ Mode Cepat</button></div><button id="f-fix-tulisan" style="width:100%;padding:11px;border-radius:99px;border:1px solid #22c55e;background:rgba(34,197,94,.12);color:#22c55e;font-weight:800">✍️ Perbaiki Tulisan</button></div>';
+    +'</div><div style="font-size:12px;font-weight:800;opacity:.6;margin:10px 0 6px">MODE</div><div class="f-sheet-row"><button id="f-mode-belajar" style="background:#8b5cf6;color:#fff">🧠 Mode Belajar</button><button id="f-mode-cepat" style="background:#333;color:#fff">⚡ Mode Cepat</button></div></div>';
   document.body.appendChild(s);
   s.addEventListener('click',function(e){ if(e.target===s) s.classList.remove('open'); });
   document.getElementById('f-sheet-x').onclick=function(){ s.classList.remove('open'); };
@@ -1694,7 +1648,8 @@ function buildSheet(){
     if(f==='gambar'){ var o3=document.getElementById('f-q-gambar')||document.getElementById('f-q2-gambar'); if(o3) o3.click(); }
     if(f==='edit'){ var o4=document.getElementById('f-q-edit')||document.getElementById('f-q2-edit'); if(o4) o4.click(); }
     if(f==='web'){ var o5=document.getElementById('f-q-web')||document.getElementById('f-q2-web'); if(o5) o5.click(); }
-    if(f==='ngobrol'){ var o6=document.getElementById('f-ngobrol-btn')||document.getElementById('f-ngobrol-btn2'); if(o6) o6.click(); }
+    if(f==='ngobrol'){ if(window.openNgobrol) window.openNgobrol(); }
+    if(f==='info'){ if(window.openInfoTerkini) window.openInfoTerkini(); }
     if(f==='cari'){ var o7=document.getElementById('f-h-cari')||document.getElementById('f-h2-cari'); if(o7) o7.click(); }
     if(f==='simpan'){ var arr=JSON.parse(localStorage.getItem('fahri_simpan')||'[]'); if(window.__f_showAppPopup) window.__f_showAppPopup({icon:'📌', title:'Chat Tersimpan', msg:arr.length?arr.slice(-5).join('\n---\n'):'Belum ada chat disimpan.', showCancel:false}); }
     if(f==='export'){ var o8=document.getElementById('f-h-export')||document.getElementById('f-h2-export'); if(o8) o8.click(); }
@@ -1704,7 +1659,6 @@ function buildSheet(){
   refreshMode();
   document.getElementById('f-mode-belajar').onclick=function(){ localStorage.setItem('fahri_mode','belajar'); refreshMode(); s.classList.remove('open'); };
   document.getElementById('f-mode-cepat').onclick=function(){ localStorage.setItem('fahri_mode','cepat'); refreshMode(); s.classList.remove('open'); };
-  document.getElementById('f-fix-tulisan').onclick=function(){ s.classList.remove('open'); var inp=getInp(); if(!inp||!inp.value.trim()){ if(window.__f_showAppPopup) window.__f_showAppPopup({icon:'✍️', title:'Perbaiki Tulisan', msg:'Ketik dulu yang mau diperbaiki.', showCancel:false}); return; } var t=inp.value.trim(); t=t.replace(/\s+/g,' '); t=t.charAt(0).toUpperCase()+t.slice(1); if(!/[.!?]$/.test(t)) t+='.'; inp.value=t; };
 }
 
 setInterval(function(){ fixInput(); buildSheet(); }, 1000);
@@ -2976,6 +2930,514 @@ body[data-theme="elegan"] #fUmpan .nilai button.on{ border-color:var(--el-acc) !
       return origFetch(input, init);
     };
   }
+})();
+</script>
+
+<script>
+/* === SUARA DUA ARAH v2 ===
+   Bicara -> teks: SpeechRecognition bila ada, jika tidak merekam lewat mikrofon lalu /api/stt (Whisper).
+   Teks -> bicara: satu mesin untuk semua tombol "Bacakan", teks dibersihkan (tanpa daftar sumber, tautan, emoji),
+   dipecah per kalimat sehingga jawaban panjang terbaca utuh, kecepatan bisa diatur.
+   Percakapan Suara: dengar -> kirim ke chat -> jawaban dibacakan -> dengar lagi, tanpa menyentuh layar. */
+(function(){
+if(window.__fahriVoiceV2) return; window.__fahriVoiceV2=true;
+var API_STT='https://fahri-assistant.vercel.app/api/stt';
+function ls(k,d){ try{ var v=localStorage.getItem(k); return v==null?d:v; }catch(e){ return d; } }
+function lset(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+function laju(){ var r=parseFloat(ls('f_tts_rate','1')); return (r>=0.7&&r<=1.5)?r:1; }
+function autoBaca(){ return ls('f_tts_auto','0')==='1'; }
+function masukan(){ try{ return (typeof getInp==='function')?getInp():(document.querySelector('textarea')||document.querySelector('input[type="text"]')); }catch(e){ return null; } }
+function picuInput(el){ try{ el.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} }
+function info(m){ try{ var d=document.createElement('div'); d.textContent=m; d.style.cssText='position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:999998;background:rgba(20,8,35,.95);color:#fff;border:1px solid #c084fc;border-radius:14px;padding:10px 14px;font-size:13px;max-width:82%;text-align:center'; document.body.appendChild(d); setTimeout(function(){ d.remove(); },4500); }catch(e){} }
+
+/*TEST-START*/
+function bersihkanUntukSuara(t){
+  t=String(t||'');
+  t=t.replace(/\bSumber:\s*1\.[\s\S]*$/,'');
+  t=t.replace(/\[\[FILE:[^\]]*\]\][\s\S]*?\[\[\/FILE\]\]/g,' ');
+  t=t.replace(/```[\s\S]*?```/g,' (bagian kode dilewati). ');
+  t=t.replace(/!\[[^\]]*\]\([^)]*\)/g,' ');
+  t=t.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1');
+  t=t.replace(/https?:\/\/\S+/g,' ');
+  t=t.replace(/^\s*(?:[-•*]|\d+[.)])\s+/gm,'');
+  t=t.replace(/[*_`#>|~]/g,' ');
+  t=t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\uFE0F\u200D]/gu,' ');
+  t=t.replace(/([.!?;:])\s*\n+\s*/g,'$1 ').replace(/\s*\n+\s*/g,'. ');
+  t=t.replace(/\.(\s*\.)+/g,'.').replace(/\s{2,}/g,' ');
+  t=t.replace(/\byg\b/gi,'yang').replace(/\bdgn\b/gi,'dengan').replace(/\bdll\b/gi,'dan lain-lain').replace(/\bdsb\b/gi,'dan sebagainya');
+  return t.trim();
+}
+function pecahKalimat(t,maks){
+  var kal=t.match(/(?:[^.!?;]|\.(?=\d))+[.!?;]*\s*/g)||[t], out=[], cur='';
+  kal.forEach(function(s){
+    if(s.length>maks){
+      if(cur.trim()){ out.push(cur.trim()); cur=''; }
+      var w=s.split(/\s+/), c2='';
+      w.forEach(function(x){ while(x.length>maks){ if(c2){ out.push(c2.trim()); c2=''; } out.push(x.slice(0,maks)); x=x.slice(maks); } if(c2 && (c2+' '+x).length>maks){ out.push(c2.trim()); c2=x; } else c2=c2?c2+' '+x:x; });
+      cur=c2+' ';
+    } else if((cur+s).length>maks){ out.push(cur.trim()); cur=s; }
+    else cur+=s;
+  });
+  if(cur.trim()) out.push(cur.trim());
+  return out.filter(Boolean);
+}
+/*TEST-END*/
+
+/* ---------- Teks -> bicara ---------- */
+var sedangBicara=false, hentiFlag=false, pillStop=null;
+function ttsNative(){ var C=window.Capacitor; try{ if(C&&C.isNativePlatform&&C.isNativePlatform()) return (C.Plugins&&C.Plugins.TextToSpeech)||(C.registerPlugin&&C.registerPlugin('TextToSpeech')); }catch(e){} return null; }
+function pillBicara(on){
+  if(on){
+    if(!pillStop){ pillStop=document.createElement('button'); pillStop.type='button'; pillStop.textContent='⏹ Hentikan suara';
+      pillStop.style.cssText='position:fixed;left:14px;bottom:150px;z-index:99998;padding:9px 14px;border-radius:99px;border:1px solid #c084fc;background:rgba(20,8,35,.95);color:#fff;font-size:13px;font-weight:700';
+      pillStop.onclick=function(){ window.__f_berhentiBicara(); }; document.body.appendChild(pillStop); }
+    pillStop.style.display='block';
+  } else if(pillStop) pillStop.style.display='none';
+}
+window.__f_berhentiBicara=function(){
+  hentiFlag=true; sedangBicara=false; pillBicara(false);
+  try{ var P=ttsNative(); if(P&&P.stop) P.stop(); }catch(e){}
+  try{ if(window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){}
+};
+window.__f_sedangBicara=function(){ return sedangBicara; };
+window.__f_bicara2=function(teks){
+  return new Promise(function(resolve){
+    var t=bersihkanUntukSuara(teks); if(!t){ resolve(); return; }
+    window.__f_berhentiBicara(); hentiFlag=false; sedangBicara=true; pillBicara(true);
+    var potong=pecahKalimat(t,180), i=0, rate=laju(), P=ttsNative();
+    function selesai(){ sedangBicara=false; pillBicara(false); resolve(); }
+    function web(kal){
+      try{
+        if(!('speechSynthesis' in window)){ berikut(); return; }
+        var u=new SpeechSynthesisUtterance(kal); u.lang='id-ID'; u.rate=rate;
+        try{ var wv=window.__f_voiceWebObj&&window.__f_voiceWebObj(); if(wv) u.voice=wv; }catch(e){}
+        u.onend=berikut; u.onerror=berikut; window.speechSynthesis.speak(u);
+      }catch(e){ berikut(); }
+    }
+    function berikut(){
+      if(hentiFlag||i>=potong.length){ selesai(); return; }
+      var kal=potong[i++];
+      if(P){
+        var opt=Object.assign({text:kal,lang:'id-ID',rate:rate,pitch:1.0,volume:1.0}, window.__f_voiceNativeOpt?window.__f_voiceNativeOpt():{});
+        Promise.resolve(P.speak(opt)).then(berikut).catch(function(){ web(kal); });
+      } else web(kal);
+    }
+    berikut();
+  });
+};
+/* semua tombol lama diarahkan ke mesin yang sama */
+window.__f_bicara=function(t){ return window.__f_bicara2(t); };
+window.speakText=function(btn,teks){ if(sedangBicara){ window.__f_berhentiBicara(); return; } window.__f_bicara2(teks); };
+
+/* ---------- Bicara -> teks ---------- */
+function mulaiDengar(cb){
+  cb=cb||{};
+  var batal=false, stopFn=null;
+  var ctl={ stop:function(){ if(stopFn) stopFn(); }, batal:function(){ batal=true; if(stopFn) stopFn(); } };
+  ctl.promise=new Promise(function(resolve,reject){
+    function galat(kode,pesan){ var e=new Error(pesan); e.kode=kode; reject(e); }
+    function status(m){ if(cb.status) cb.status(m); }
+    var C=window.Capacitor, native=false; try{ native=!!(C&&C.isNativePlatform&&C.isNativePlatform()); }catch(e){}
+    var NP=null; try{ if(native) NP=(C.Plugins&&C.Plugins.SpeechRecognition)||null; }catch(e){}
+    var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+
+    function pluginNative(){
+      status('🎧 Mendengarkan…');
+      stopFn=function(){ try{ NP.stop(); }catch(e){} };
+      Promise.resolve(NP.requestPermissions?NP.requestPermissions():null)
+        .then(function(){ return NP.start({language:'id-ID',maxResults:1,partialResults:false,popup:false}); })
+        .then(function(r){ resolve(String((r&&r.matches&&r.matches[0])||'').trim()); })
+        .catch(function(){ rekam(); });
+    }
+    function webSR(){
+      var r=new SR(); r.lang='id-ID'; r.interimResults=true; r.continuous=false; r.maxAlternatives=1;
+      var fin='', itm='', selesai=false;
+      stopFn=function(){ try{ r.stop(); }catch(e){} };
+      r.onresult=function(e){ itm=''; for(var i=e.resultIndex;i<e.results.length;i++){ var tr=e.results[i][0].transcript; if(e.results[i].isFinal) fin+=tr+' '; else itm+=tr; } if(cb.interim) cb.interim((fin+itm).trim()); };
+      r.onerror=function(e){ if(selesai) return; selesai=true;
+        if(e.error==='no-speech'){ resolve(''); return; }
+        if(e.error==='aborted'){ resolve((fin+itm).trim()); return; }
+        rekam(); };
+      r.onend=function(){ if(selesai) return; selesai=true; resolve((fin+itm).trim()); };
+      try{ r.start(); status('🎧 Mendengarkan…'); }catch(e){ selesai=true; rekam(); }
+    }
+    function rekam(){
+      if(batal){ resolve(''); return; }
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined'){ galat('tidak-didukung','Perangkat ini belum mendukung perekam suara.'); return; }
+      navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}).then(function(stream){
+        function lepas(){ try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} }
+        if(batal){ lepas(); resolve(''); return; }
+        var tipe=''; ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'].some(function(x){ if(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(x)){ tipe=x; return true; } return false; });
+        var mr; try{ mr=tipe?new MediaRecorder(stream,{mimeType:tipe}):new MediaRecorder(stream); }catch(e){ lepas(); galat('tidak-didukung','Perekam suara belum bisa dipakai di perangkat ini.'); return; }
+        var potongan=[], mulai=Date.now(), berhenti=false, adaSuara=false, terakhir=0, ctx=null, timer=null;
+        status('🎧 Mendengarkan…');
+        mr.ondataavailable=function(e){ if(e.data&&e.data.size) potongan.push(e.data); };
+        mr.onstop=function(){
+          clearInterval(timer); lepas(); try{ if(ctx) ctx.close(); }catch(e){}
+          if(batal||!adaSuara){ resolve(''); return; }
+          status('⏳ Mengenali suara…');
+          var blob=new Blob(potongan,{type:mr.mimeType||tipe||'audio/webm'});
+          var fr=new FileReader();
+          fr.onload=function(){
+            fetch(API_STT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:fr.result})})
+              .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); })
+              .then(function(x){ if(!x.ok) throw new Error((x.j&&x.j.error)||'Suara belum dapat diproses.'); resolve(String(x.j.teks||'').trim()); })
+              .catch(function(e){ galat('jaringan',(e&&e.message)||'Suara belum dapat diproses. Periksa internet Anda.'); });
+          };
+          fr.onerror=function(){ galat('jaringan','Rekaman tidak dapat dibaca.'); };
+          fr.readAsDataURL(blob);
+        };
+        stopFn=function(){ if(!berhenti){ berhenti=true; try{ if(mr.state!=='inactive') mr.stop(); }catch(e){} } };
+        try{
+          var AC=window.AudioContext||window.webkitAudioContext; ctx=new AC();
+          var src=ctx.createMediaStreamSource(stream), an=ctx.createAnalyser(); an.fftSize=1024; src.connect(an);
+          var buf=new Uint8Array(an.fftSize);
+          timer=setInterval(function(){
+            an.getByteTimeDomainData(buf); var sum=0; for(var i=0;i<buf.length;i++){ var v=(buf[i]-128)/128; sum+=v*v; }
+            var rms=Math.sqrt(sum/buf.length), now=Date.now();
+            if(rms>0.03){ adaSuara=true; terakhir=now; if(cb.level) cb.level(rms); }
+            if(adaSuara && now-terakhir>1600) stopFn();
+            else if(!adaSuara && now-mulai>7000) stopFn();
+            else if(now-mulai>25000) stopFn();
+          },100);
+        }catch(e){ adaSuara=true; setTimeout(function(){ stopFn(); },8000); }
+        mr.start(250);
+      }).catch(function(e){
+        var n=(e&&e.name)||'';
+        if(n==='NotAllowedError'||n==='SecurityError') galat('izin','Izin mikrofon belum diberikan. Aktifkan lewat Pengaturan > Aplikasi > Fahri Assistant > Izin > Mikrofon.');
+        else if(n==='NotFoundError') galat('tidak-ada','Mikrofon tidak ditemukan.');
+        else galat('tidak-didukung','Mikrofon belum bisa dipakai.');
+      });
+    }
+    if(NP) pluginNative(); else if(SR && !native) webSR(); else rekam();
+  });
+  return ctl;
+}
+window.__f_mulaiDengar=mulaiDengar;
+
+/* ---------- Tombol mikrofon: dikte ke kolom ketik ---------- */
+var pillDengar=null;
+function tampilPill(teks,onTap){
+  if(!pillDengar){ pillDengar=document.createElement('div');
+    pillDengar.style.cssText='position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:99998;background:rgba(20,8,35,.96);color:#fff;border:1px solid #c084fc;border-radius:99px;padding:10px 16px;font-size:13px;font-weight:700;max-width:86%;text-align:center;box-shadow:0 0 18px rgba(139,92,246,.5)';
+    document.body.appendChild(pillDengar); }
+  pillDengar.textContent=teks; pillDengar.onclick=onTap; pillDengar.style.display='block';
+}
+function sembunyiPill(){ if(pillDengar) pillDengar.style.display='none'; }
+window.startVoice=function(){
+  var inp=masukan(); if(!inp) return;
+  if(window.__f_dengarAktif){ window.__f_dengarAktif.stop(); return; }
+  window.__f_berhentiBicara();
+  var ctl=mulaiDengar({
+    status:function(m){ tampilPill(m+' (ketuk untuk selesai)',function(){ ctl.stop(); }); },
+    interim:function(t){ tampilPill('🎙️ '+t.slice(-70),function(){ ctl.stop(); }); }
+  });
+  window.__f_dengarAktif=ctl;
+  ctl.promise.then(function(txt){
+    window.__f_dengarAktif=null; sembunyiPill();
+    if(!txt){ info('Tidak terdengar. Coba lagi ya.'); return; }
+    inp.value=(inp.value?inp.value.trim()+' ':'')+txt; picuInput(inp); inp.focus();
+  }).catch(function(e){ window.__f_dengarAktif=null; sembunyiPill(); info((e&&e.message)||'Mikrofon belum berfungsi.'); });
+};
+/* tombol mikrofon yang dibuat lebih awal masih menunjuk fungsi lama: arahkan ulang */
+setInterval(function(){
+  document.querySelectorAll('.f-mini-btn').forEach(function(b){
+    if(b.__v2) return;
+    if((b.textContent||'').trim()==='🎤'){ b.onclick=function(){ window.startVoice(); }; b.__v2=true; }
+  });
+},1000);
+
+/* ---------- Percakapan Suara (hands-free) ---------- */
+function semuaAI(){ return Array.prototype.filter.call(document.querySelectorAll('.bubble.ai'),function(b){ return !b.closest('#welcome'); }); }
+function teksBubble(b){
+  var c=b.cloneNode(true);
+  Array.prototype.forEach.call(c.querySelectorAll('button,.f-bubble-tools,.suggest-wrap,.f-file-card,img'),function(x){ x.remove(); });
+  return c.textContent||'';
+}
+function panjangRiwayat(){ try{ return (typeof history!=='undefined'&&Array.isArray(history))?history.length:-1; }catch(e){ return -1; } }
+function balasanTeks(b,h0){
+  try{
+    if(h0>=0 && Array.isArray(history) && history.length>h0){
+      var m=history[history.length-1];
+      if(m && m.role==='assistant' && typeof m.content==='string') return m.content;
+    }
+  }catch(e){}
+  return teksBubble(b);
+}
+window.openNgobrol=function(){
+  if(document.getElementById('f-ngobrol-ov')) return;
+  var aktif=true, ctl=null, tahap='idle', salah=0;
+  var ov=document.createElement('div'); ov.className='f-app-overlay'; ov.id='f-ngobrol-ov';
+  ov.innerHTML='<div class="f-app-popup" style="max-width:380px !important;text-align:center">'
+    +'<div class="f-voice-circle" id="f-vc" style="cursor:pointer;margin:6px auto">🎙️</div>'
+    +'<div style="font-weight:800;font-size:16px">Percakapan Suara</div>'
+    +'<div id="f-v-status" style="font-size:13px;opacity:.85;margin:8px 0">Menyiapkan…</div>'
+    +'<div id="f-v-teks" style="font-size:13px;background:rgba(255,255,255,.08);padding:10px;border-radius:10px;min-height:44px;max-height:150px;overflow-y:auto;text-align:left;white-space:pre-wrap">Bicara saja, saya akan menjawab dengan suara.</div>'
+    +'<div id="f-v-laju" style="display:flex;gap:6px;justify-content:center;margin:10px 0 2px"></div>'
+    +'<div class="f-ap-btns" style="margin-top:12px"><button class="f-ap-batal" id="f-v-tutup">Tutup</button><button class="f-ap-oke" id="f-v-jeda">⏸ Jeda</button></div></div>';
+  document.body.appendChild(ov);
+  function $(id){ return ov.querySelector('#'+id); }
+  function status(m){ $('f-v-status').textContent=m; }
+  function tampilTeks(m){ $('f-v-teks').textContent=m; }
+  function lingkaran(mode){
+    var c=$('f-vc'); c.classList.remove('listening');
+    if(mode==='dengar'){ c.classList.add('listening'); c.textContent='🎙️'; }
+    else if(mode==='pikir') c.textContent='💭';
+    else if(mode==='bicara') c.textContent='🔊';
+    else c.textContent='🎙️';
+  }
+  function diam(m){ tahap='idle'; lingkaran('idle'); status(m); window.__f_ngobrolAktif=false; $('f-v-jeda').textContent='▶ Mulai'; }
+  function dengar(){
+    if(!aktif) return;
+    window.__f_ngobrolAktif=true; tahap='dengar'; lingkaran('dengar'); status('🎧 Mendengarkan… silakan bicara'); $('f-v-jeda').textContent='⏸ Jeda';
+    ctl=mulaiDengar({ status:function(m){ if(tahap==='dengar') status(m); }, interim:function(t){ tampilTeks('Kamu: '+t); } });
+    ctl.promise.then(function(txt){
+      if(!aktif) return; ctl=null;
+      if(!txt){ salah++; if(salah>=2){ diam('Tidak terdengar. Ketuk lingkaran untuk bicara lagi.'); return; } status('Tidak terdengar, mencoba lagi…'); setTimeout(dengar,400); return; }
+      salah=0; tampilTeks('Kamu: '+txt); kirim(txt);
+    }).catch(function(e){ ctl=null; if(!aktif) return; diam((e&&e.message)||'Mikrofon belum berfungsi.'); });
+  }
+  function kirim(txt){
+    tahap='pikir'; lingkaran('pikir'); status('💭 Fahri sedang menjawab…');
+    var inp=masukan(), sb=document.getElementById('sendBtn');
+    if(!inp||!sb){ diam('Kolom chat tidak ditemukan.'); return; }
+    var n0=semuaAI().length, h0=panjangRiwayat(), t0=Date.now();
+    inp.value=txt; picuInput(inp); sb.click();
+    (function tunggu(){
+      if(!aktif||tahap!=='pikir') return;
+      var daftar=semuaAI(), b=daftar[daftar.length-1];
+      var tuntas=daftar.length>n0 && b && !/^\s*Sedang memproses/i.test(b.textContent||'') && (b.querySelector('.tts-btn')||b.querySelector('.f-retry-btn'));
+      if(tuntas){ jawab(b,h0); return; }
+      if(Date.now()-t0>75000){ diam('Jawaban terlalu lama. Ketuk lingkaran untuk mencoba lagi.'); return; }
+      setTimeout(tunggu,350);
+    })();
+  }
+  function jawab(b,h0){
+    var raw=b.querySelector('.f-retry-btn') ? 'Maaf, jawaban belum bisa diambil. Coba lagi ya.' : balasanTeks(b,h0);
+    tahap='bicara'; lingkaran('bicara'); status('🔊 Fahri menjawab… ketuk lingkaran untuk memotong');
+    var tampil=bersihkanUntukSuara(raw); tampilTeks('Fahri: '+(tampil.length>400?tampil.slice(0,400)+'…':tampil));
+    window.__f_bicara2(raw).then(function(){ if(!aktif||tahap!=='bicara') return; setTimeout(dengar,350); });
+  }
+  $('f-vc').onclick=function(){
+    if(tahap==='dengar'){ if(ctl) ctl.stop(); }
+    else if(tahap==='bicara'){ window.__f_berhentiBicara(); }
+    else if(tahap==='idle'){ salah=0; dengar(); }
+  };
+  $('f-v-jeda').onclick=function(){
+    if(tahap==='idle'){ salah=0; dengar(); return; }
+    var t=tahap; tahap='idle';
+    if(ctl){ ctl.batal(); ctl=null; }
+    window.__f_berhentiBicara();
+    diam('Dijeda. Ketuk lingkaran untuk lanjut.');
+  };
+  function tutup(){ aktif=false; if(ctl){ ctl.batal(); ctl=null; } window.__f_berhentiBicara(); window.__f_ngobrolAktif=false; ov.remove(); }
+  $('f-v-tutup').onclick=tutup;
+  ov.addEventListener('click',function(e){ if(e.target===ov) tutup(); });
+  var wrapLaju=$('f-v-laju');
+  [['🐢 Lambat',0.85],['Normal',1],['🐇 Cepat',1.25]].forEach(function(x){
+    var b=document.createElement('button'); b.type='button'; b.textContent=x[0];
+    function warna(){ b.style.background=Math.abs(laju()-x[1])<0.05?'rgba(168,85,247,.45)':'rgba(255,255,255,.06)'; }
+    b.style.cssText='padding:6px 10px;border-radius:99px;border:1px solid rgba(192,132,252,.5);color:inherit;font-size:12px';
+    warna(); b.onclick=function(){ lset('f_tts_rate',String(x[1])); Array.prototype.forEach.call(wrapLaju.children,function(c){ c.style.background='rgba(255,255,255,.06)'; }); warna(); };
+    wrapLaju.appendChild(b);
+  });
+  setTimeout(dengar,200);
+};
+
+/* ---------- Baca jawaban otomatis + pengaturan di menu ---------- */
+['sendBtn'].forEach(function(){
+  document.addEventListener('click',function(e){ if(e.target&&e.target.closest&&e.target.closest('#sendBtn')) window.__f_kirimTs=Date.now(); },true);
+  document.addEventListener('keydown',function(e){ if(e.key==='Enter') window.__f_kirimTs=Date.now(); },true);
+});
+var sudahBaca=new WeakSet(), awal=false;
+setInterval(function(){
+  var daftar=semuaAI();
+  if(!awal){ daftar.forEach(function(b){ sudahBaca.add(b); }); awal=true; return; }
+  daftar.forEach(function(b){
+    if(sudahBaca.has(b)) return;
+    if(!(b.querySelector('.tts-btn')||b.querySelector('.f-retry-btn'))) return;
+    sudahBaca.add(b);
+    if(b.querySelector('.f-retry-btn')) return;
+    if(window.__f_ngobrolAktif||!autoBaca()) return;
+    if(b!==daftar[daftar.length-1]||Date.now()-(window.__f_kirimTs||0)>120000) return;
+    window.__f_bicara2(teksBubble(b));
+  });
+},900);
+function labelMenu(){
+  var a=document.querySelector('[data-a="tts-auto"]'); if(a) a.innerHTML='<span>'+(autoBaca()?'🔊':'🔇')+'</span>Baca jawaban otomatis: '+(autoBaca()?'Hidup':'Mati');
+  var l=document.querySelector('[data-a="tts-laju"]'); if(l) l.innerHTML='<span>⏩</span>Kecepatan suara: '+String(laju())+'x';
+}
+setInterval(function(){
+  var menu=document.querySelector('#drawer .f-menu-kanan')||document.querySelector('#drawer .drawer-box'); if(!menu) return;
+  var ref=menu.querySelector('[data-a="suara"]');
+  if(!menu.querySelector('[data-a="tts-auto"]')){
+    var it=document.createElement('button'); it.className='f-item'; it.setAttribute('data-a','tts-auto');
+    it.onclick=function(e){ e.preventDefault(); e.stopPropagation(); lset('f_tts_auto',autoBaca()?'0':'1'); if(!autoBaca()) window.__f_berhentiBicara(); labelMenu(); };
+    if(ref&&ref.nextSibling) menu.insertBefore(it,ref.nextSibling); else menu.appendChild(it);
+  }
+  if(!menu.querySelector('[data-a="tts-laju"]')){
+    var it2=document.createElement('button'); it2.className='f-item'; it2.setAttribute('data-a','tts-laju');
+    it2.onclick=function(e){ e.preventDefault(); e.stopPropagation(); var u=[0.85,1,1.25,1.5], now=laju(), idx=0; for(var i=0;i<u.length;i++){ if(Math.abs(u[i]-now)<0.05) idx=i; } lset('f_tts_rate',String(u[(idx+1)%u.length])); labelMenu(); };
+    var a1=menu.querySelector('[data-a="tts-auto"]'); if(a1&&a1.nextSibling) menu.insertBefore(it2,a1.nextSibling); else menu.appendChild(it2);
+  }
+  labelMenu();
+},1000);
+})();
+</script>
+
+<script>
+/* === FITUR TAMBAHAN v2 ===
+   1. Tambahan data di permintaan chat: paksa cari web, lokasi GPS, bahasa jawaban, dokumen terlampir
+   2. Tombol "Cek terbaru" di tiap jawaban AI + mode "Cari web: Selalu"
+   3. Bahasa jawaban yang benar-benar berlaku (sebelumnya hanya muncul tulisan "aktif")
+   4. Pengingat Belajar yang benar-benar berbunyi (sebelumnya jam hanya disimpan)
+   5. Baca Dokumen: PDF, DOCX, TXT, MD, CSV */
+(function(){
+if(window.__fahriFiturV2b) return; window.__fahriFiturV2b=true;
+function ls(k,d){ try{ var v=localStorage.getItem(k); return v==null?d:v; }catch(e){ return d; } }
+function lset(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+function masukan(){ try{ return (typeof getInp==='function')?getInp():(document.querySelector('textarea')||document.querySelector('input[type="text"]')); }catch(e){ return null; } }
+function picuInput(el){ try{ el.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} }
+
+/* ---------- 1) Tambahan data pada permintaan ke /api/chat ---------- */
+var fetchAsli=window.fetch.bind(window);
+window.fetch=function(input,init){
+  try{
+    var url=typeof input==='string'?input:(input&&input.url)||'';
+    if(url.indexOf('/api/chat')>-1 && init && typeof init.body==='string'){
+      var p=JSON.parse(init.body);
+      if(window.__f_paksaCariSekali || ls('f_web_selalu','0')==='1'){ p.forceSearch=true; window.__f_paksaCariSekali=false; }
+      var L=null; try{ L=JSON.parse(ls('f_lokasi','null')); }catch(e){}
+      if(L && typeof L.lat==='number' && typeof L.lon==='number') p.lokasi={lat:L.lat,lon:L.lon,nama:L.nama||''};
+      var bhs=ls('f_bahasa','');
+      if(bhs && bhs!=='Indonesia') p.bahasa=bhs;
+      if(window.__f_dokumen && window.__f_dokumen.teks){ p.dokumen=window.__f_dokumen.teks; p.namaDokumen=window.__f_dokumen.nama; }
+      init=Object.assign({},init,{body:JSON.stringify(p)});
+    }
+  }catch(e){}
+  return fetchAsli(input,init);
+};
+
+/* ---------- 2) Cek terbaru + mode Selalu cari web ---------- */
+setInterval(function(){
+  Array.prototype.forEach.call(document.querySelectorAll('.bubble.ai'),function(b){
+    if(b.getAttribute('data-cekweb')||b.closest('#welcome')) return;
+    if(!b.querySelector('.tts-btn')) return;
+    var t=(b.textContent||'').trim(); if(t.length<25||/^Ini gambarnya/.test(t)) return;
+    b.setAttribute('data-cekweb','1');
+    var btn=document.createElement('button'); btn.type='button'; btn.textContent='🌐 Cek terbaru';
+    btn.style.cssText='display:inline-block;margin:10px 6px 0 0;padding:6px 11px;border-radius:99px;border:1px solid rgba(192,132,252,.5);background:rgba(255,255,255,.06);color:inherit;font-size:12px;cursor:pointer';
+    btn.onclick=function(){
+      var u=b.previousElementSibling; while(u && !(u.classList&&u.classList.contains('user'))) u=u.previousElementSibling;
+      var q=u?(u.textContent||'').trim():''; if(!q) return;
+      var inp=masukan(), sb=document.getElementById('sendBtn'); if(!inp||!sb) return;
+      window.__f_paksaCariSekali=true; inp.value=q; picuInput(inp); sb.click();
+    };
+    b.appendChild(btn);
+  });
+},1200);
+function labelWeb(){
+  var it=document.querySelector('[data-a="web-selalu"]');
+  if(it) it.innerHTML='<span>🌐</span>Cari web: '+(ls('f_web_selalu','0')==='1'?'Selalu':'Otomatis');
+}
+setInterval(function(){
+  var menu=document.querySelector('#drawer .f-menu-kanan')||document.querySelector('#drawer .drawer-box'); if(!menu) return;
+  if(!menu.querySelector('[data-a="web-selalu"]')){
+    var it=document.createElement('button'); it.className='f-item'; it.setAttribute('data-a','web-selalu');
+    it.onclick=function(e){ e.preventDefault(); e.stopPropagation(); lset('f_web_selalu',ls('f_web_selalu','0')==='1'?'0':'1'); labelWeb(); };
+    var ref=menu.querySelector('[data-a="riwayat"]'); if(ref&&ref.nextSibling) menu.insertBefore(it,ref.nextSibling); else menu.appendChild(it);
+  }
+  labelWeb();
+},1000);
+
+/* ---------- 3) Bahasa jawaban ---------- */
+document.addEventListener('click',function(e){
+  var b=e.target&&e.target.closest?e.target.closest('[data-lang]'):null;
+  if(b) lset('f_bahasa',b.getAttribute('data-lang'));
+},true);
+
+/* ---------- 4) Pengingat Belajar yang benar-benar berbunyi ---------- */
+function jadwalkanBelajar(jam){
+  var P=(typeof fNotifPlugin==='function')?fNotifPlugin():null;
+  var m=String(jam).match(/(\d{1,2})[:.](\d{2})/);
+  function pop(ikon,judul,pesan){ if(typeof fNotifPopup==='function') fNotifPopup(ikon,judul,pesan); }
+  if(!m || +m[1]>23 || +m[2]>59){ pop('⏰','Pengingat Belajar','Format jam belum benar. Contoh: 19:00'); return; }
+  if(!P){ pop('⏰','Pengingat Belajar','Jam tersimpan, tetapi notifikasi pengingat hanya berbunyi di aplikasi Android.'); return; }
+  var h=+m[1], mn=+m[2];
+  Promise.resolve(P.checkPermissions()).then(function(st){ return st.display==='granted'?st:P.requestPermissions(); }).then(function(st){
+    if(st.display!=='granted'){ pop('⚠️','Izin notifikasi ditolak','Aktifkan lewat Pengaturan > Aplikasi > Fahri Assistant > Notifikasi, lalu atur ulang jamnya.'); return; }
+    return Promise.resolve(P.createChannel({id:'belajar',name:'Pengingat Belajar',description:'Pengingat belajar harian',importance:4,visibility:1,vibration:true})).catch(function(){})
+      .then(function(){ return P.cancel({notifications:[{id:7001}]}); }).catch(function(){})
+      .then(function(){ return P.schedule({notifications:[{id:7001,title:'📚 Waktunya belajar',body:'Yuk buka Fahri Assistant dan lanjutkan belajarmu.',schedule:{on:{hour:h,minute:mn},allowWhileIdle:true},channelId:'belajar'}]}); })
+      .then(function(){ pop('⏰','Pengingat aktif','Kamu akan diingatkan setiap hari pukul '+String(h).padStart(2,'0')+':'+String(mn).padStart(2,'0')+'.'); });
+  }).catch(function(){ pop('⚠️','Pengingat belum aktif','Coba atur ulang jamnya sebentar lagi.'); });
+}
+/* Dijalankan setiap kali jam disimpan lewat menu Pengingat Belajar (tanpa timer berulang) */
+try{
+  var simpanAsli=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(k,v){
+    simpanAsli.apply(this,arguments);
+    if(k==='fahri_inget' && this===window.localStorage) setTimeout(function(){ jadwalkanBelajar(String(v)); },80);
+  };
+}catch(e){}
+
+/* ---------- 5) Baca Dokumen ---------- */
+var PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+var PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+var MAMMOTH='https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js';
+function muatSkrip(src){ return new Promise(function(ok,gagal){ var s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=function(){ gagal(new Error('gagal memuat')); }; document.head.appendChild(s); }); }
+function bacaBuf(f){ return new Promise(function(ok,gagal){ var r=new FileReader(); r.onload=function(){ ok(r.result); }; r.onerror=function(){ gagal(new Error('baca')); }; r.readAsArrayBuffer(f); }); }
+function bacaTeks(f){ return new Promise(function(ok,gagal){ var r=new FileReader(); r.onload=function(){ ok(String(r.result||'')); }; r.onerror=function(){ gagal(new Error('baca')); }; r.readAsText(f); }); }
+function ekstrakPDF(f){
+  return (window.pdfjsLib?Promise.resolve():muatSkrip(PDFJS)).then(function(){ return bacaBuf(f); }).then(function(buf){
+    var lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc=PDFW;
+    return lib.getDocument({data:buf}).promise;
+  }).then(function(pdf){
+    var n=Math.min(pdf.numPages,40), teks='', rantai=Promise.resolve();
+    function halaman(i){ rantai=rantai.then(function(){ if(teks.length>16000) return; return pdf.getPage(i).then(function(pg){ return pg.getTextContent(); }).then(function(tc){ teks+=tc.items.map(function(x){ return x.str; }).join(' ')+'\n\n'; }); }); }
+    for(var i=1;i<=n;i++) halaman(i);
+    return rantai.then(function(){ return {teks:teks}; });
+  });
+}
+function ekstrakDOCX(f){
+  return (window.mammoth?Promise.resolve():muatSkrip(MAMMOTH)).then(function(){ return bacaBuf(f); })
+    .then(function(buf){ return window.mammoth.extractRawText({arrayBuffer:buf}); }).then(function(r){ return {teks:r.value||''}; });
+}
+function barDokumen(nama){
+  var lama=document.getElementById('f-dok-bar'); if(lama) lama.remove();
+  var inp=masukan(); if(!inp||!inp.parentElement) return;
+  var bar=document.createElement('div'); bar.id='f-dok-bar'; bar.className='f-vision-bar';
+  var gaya='padding:7px 11px;border-radius:99px;border:1px solid rgba(192,132,252,.5);background:rgba(255,255,255,.06);color:inherit;font-size:12px;cursor:pointer;white-space:nowrap';
+  var judul=document.createElement('span'); judul.textContent='📄 '+(nama.length>22?nama.slice(0,21)+'…':nama); judul.style.cssText='font-size:12px;font-weight:700;align-self:center;margin-right:4px';
+  bar.appendChild(judul);
+  [['📋 Rangkum','Rangkum dokumen ini lengkap dengan poin-poin pentingnya'],['🔍 Jelaskan','Jelaskan isi dokumen ini dengan bahasa sederhana'],['✍️ Soal latihan','Susun 5 soal latihan berdasarkan dokumen ini'],['🌐 Terjemahkan','Terjemahkan bagian awal dokumen ini ke bahasa Inggris']].forEach(function(x){
+    var b=document.createElement('button'); b.type='button'; b.textContent=x[0]; b.style.cssText=gaya;
+    b.onclick=function(){ var i2=masukan(); if(!i2) return; i2.value=x[1]; picuInput(i2); i2.focus(); };
+    bar.appendChild(b);
+  });
+  var lepas=document.createElement('button'); lepas.type='button'; lepas.textContent='✖ Lepas'; lepas.style.cssText=gaya+';border-color:rgba(248,113,113,.6)';
+  lepas.onclick=function(){ window.__f_dokumen=null; bar.remove(); };
+  bar.appendChild(lepas);
+  inp.parentElement.parentNode.insertBefore(bar,inp.parentElement);
+}
+window.__f_bacaDokumen=function(f){
+  var nama=f.name||'dokumen', low=nama.toLowerCase();
+  var bubble=addBubble('📄 Membaca "'+nama+'"…','ai');
+  function kabar(t){ try{ bubble.textContent=t; }catch(e){} }
+  if(f.size>15*1024*1024){ kabar('Berkas terlalu besar. Maksimal 15 MB.'); return; }
+  var tugas;
+  if(/\.pdf$/.test(low)||f.type==='application/pdf') tugas=ekstrakPDF(f);
+  else if(/\.docx$/.test(low)) tugas=ekstrakDOCX(f);
+  else if(/\.(txt|md|csv)$/.test(low)||/^text\//.test(f.type)) tugas=bacaTeks(f).then(function(t){ return {teks:t}; });
+  else { kabar('Format ini belum bisa dibaca. Gunakan PDF, DOCX, TXT, MD, atau CSV. Untuk foto dokumen, kirim lewat 📎 sebagai gambar.'); return; }
+  tugas.then(function(h){
+    var t=String((h&&h.teks)||'').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+    if(t.length<30){ kabar('Tidak ada teks yang bisa dibaca di "'+nama+'" (mungkin hasil scan atau foto). Coba foto halamannya lewat 📎 sebagai gambar.'); return; }
+    window.__f_dokumen={nama:nama,teks:t.slice(0,12000)};
+    kabar('✅ "'+nama+'" siap dibaca ('+t.length.toLocaleString('id-ID')+' karakter'+(t.length>12000?'; hanya 12.000 karakter pertama yang dipakai':'')+'). Tanyakan apa saja tentang dokumen ini, atau pilih tombol di atas kolom ketik.');
+    barDokumen(nama);
+  }).catch(function(){ kabar('Dokumen belum bisa dibaca. Pastikan internet aktif lalu coba lagi.'); });
+};
 })();
 </script>
 
