@@ -11,7 +11,27 @@ function geminiSiap(denganSearch) {
   if (denganSearch && saklarMati('GEMINI_SEARCH')) return false;
   return true;
 }
-const PERINGATAN_TANPA_DATA = 'Peringatan: pencarian web tidak menemukan data untuk pertanyaan ini. Jangan menjawab fakta terkini (skor, jadwal, jabatan, harga, kabar terbaru) dari ingatan karena bisa sudah usang. Katakan lugas bahwa data terbarunya belum ditemukan, lalu berikan informasi terakhir yang kamu ketahui dengan menyebut perkiraan waktunya, tanpa kalimat ragu yang berputar-putar.';
+// Model AI sering salah menebak identitasnya sendiri (mis. mengaku "GPT-4"). Karena itu setiap panggilan diberi tahu model yang SEBENARNYA menjalankannya.
+function labelModel(url, model) {
+  let host = ''; try { host = new URL(url).hostname; } catch (e) {}
+  const layanan = /groq/.test(host) ? 'Groq' : /cloudflare/.test(host) ? 'Cloudflare Workers AI' : /together/.test(host) ? 'Together AI' : /openrouter/.test(host) ? 'OpenRouter'
+    : /mistral/.test(host) ? 'Mistral' : /hyperbolic/.test(host) ? 'Hyperbolic' : /featherless/.test(host) ? 'Featherless' : /huggingface/.test(host) ? 'Hugging Face' : (host || 'layanan lain');
+  const nama = {
+    'llama-3.3-70b-versatile': 'Llama 3.3 70B (Meta)', 'llama-3.1-8b-instant': 'Llama 3.1 8B (Meta)',
+    'openai/gpt-oss-120b': 'gpt-oss-120b (model open-weight dari OpenAI, bukan GPT-4)', 'openai/gpt-oss-20b': 'gpt-oss-20b (model open-weight dari OpenAI, bukan GPT-4)'
+  }[model] || model;
+  return nama + ' lewat ' + layanan;
+}
+function barisIdentitas(label) {
+  return 'Model yang sedang menjalankanmu: ' + label + '. Namamu tetap Fahri Assistant. Bila pengguna menanyakan model atau teknologi di balik layar (misalnya "apakah kamu GPT-4 atau ChatGPT?"), jawab jujur sesuai baris ini dan JANGAN mengaku sebagai GPT-4, ChatGPT, atau produk OpenAI kecuali memang itu yang tertulis di sini. Jangan menebak versi. Katakan bahwa aplikasi ini memakai beberapa model AI sehingga model bisa berganti antarpertanyaan.';
+}
+function denganIdentitas(msgs, label) {
+  const salin = msgs.map(m => ({ ...m }));
+  const i = salin.findIndex(m => m.role === 'system');
+  if (i > -1) salin[i].content += '\n\n' + barisIdentitas(label); else salin.unshift({ role: 'system', content: barisIdentitas(label) });
+  return salin;
+}
+const PERINGATAN_TANPA_DATA = 'Pencarian web tidak menemukan kabar terbaru yang tepercaya untuk pertanyaan ini. Jawab dengan pengetahuanmu sendiri dan katakan lugas bahwa kabar terbarunya belum ditemukan (sebutkan batas waktu pengetahuanmu bila perlu). Jangan menebak fakta yang pasti berubah seperti skor, harga, atau jabatan terbaru.';
 // Pembatas pemakaian sederhana per alamat IP (tersimpan di memori fungsi; cukup untuk menahan penyalahgunaan ringan)
 const _hits = globalThis.__rl || (globalThis.__rl = new Map());
 function terlaluBanyak(req, nama, maks, jendelaMs) {
@@ -33,14 +53,21 @@ export const config = { maxDuration: 60 };
 
 function konteksCari(hasil) {
   const sekarang = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' }) + ' WIB';
-  return 'Waktu sekarang: ' + sekarang + '.\nHasil pencarian web terbaru. ATURAN: (1) untuk fakta terkini (skor, tanggal, nama, angka, jabatan) jawab HANYA dari hasil di bawah; (2) bila hasil bertentangan dengan jawaban sebelumnya di percakapan atau dengan ingatanmu, pakai hasil ini; (3) bila beberapa berita berbeda, utamakan yang tanggalnya paling baru dan sebut tanggalnya; (4) abaikan hasil yang tidak nyambung dengan pertanyaan; (5) bila jawabannya tidak ada di hasil, katakan belum menemukan datanya dan JANGAN menebak lawan, skor, atau tanggal; (6) perhatikan umur setiap berita (tertulis dalam kurung): jangan menyebut sesuatu "sedang viral" atau "terbaru" bila berita terbarunya berumur lebih dari 2 minggu, sebutkan kapan kejadiannya; (7) jawab langsung dan percaya diri tanpa kalimat ragu, dan sebut sumber dengan nama situs:\n' +
-    hasil.map((h, i) => (i + 1) + '. ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
+  return 'Waktu sekarang: ' + sekarang + '.\nBahan tambahan dari web (BUKAN satu-satunya sumber). CARA MEMAKAI: ' +
+    '(1) Kamu tetap menjawab dengan pengetahuan dan penalaranmu sendiri; web hanya untuk fakta yang berubah (skor, tanggal, harga, jabatan, kabar terbaru). Untuk hal yang stabil (sejarah, sains, definisi, konsep) percayai pengetahuanmu bila web berbeda, dan jangan mengubah jawaban yang benar hanya karena satu hasil web yang lemah. ' +
+    '(2) Tiap hasil diberi label keandalan dan umur. Utamakan DATA LANGSUNG, lalu MEDIA TEPERCAYA. Hasil berlabel LAINNYA tidak boleh dijadikan fakta bila tidak didukung sumber lain; SINYAL TREN hanya menunjukkan apa yang ramai dicari, bukan kebenaran. ' +
+    '(3) Klaim sensitif (kematian, penangkapan, skandal, kesehatan, bencana, politik) baru dinyatakan sebagai fakta bila ada minimal 2 sumber tepercaya atau data langsung; bila tidak, tulis jelas "belum terkonfirmasi" dan jangan memperkuatnya. ' +
+    '(4) Perhatikan umur setiap hasil: jangan menyebut sesuatu "terbaru" atau "sedang viral" bila umurnya lebih dari 2 minggu; sebutkan tanggalnya. ' +
+    '(5) Sintesiskan dengan bahasamu sendiri secara ringkas, jangan menyalin mentah judul atau isi. ' +
+    '(6) Bila hasil web tidak relevan atau kurang, jawab dari pengetahuanmu dan katakan lugas bahwa kabar terbarunya belum ditemukan. Jangan menebak lawan, skor, atau tanggal yang tidak tertulis. Jawab langsung dan percaya diri untuk hal yang sudah terkonfirmasi. Hasil:\n' +
+    hasil.map((h, i) => (i + 1) + '. [' + (h.kelas || 'LAINNYA') + '] ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
 function judulPendek(t) { t = String(t).replace(/[\[\]]/g, '').trim(); return t.length > 70 ? t.slice(0, 69).trimEnd() + '…' : t; }
 
 function daftarSumber(hasil) {
-  if (!hasil || !hasil.length) return '';
+  hasil = (hasil || []).filter(h => h.kelas === 'DATA LANGSUNG' || h.kelas === 'MEDIA TEPERCAYA' || h.kelas === 'REFERENSI');
+  if (!hasil.length) return '';
   return '\n\nSumber:\n' + hasil.slice(0, 6).map((h, i) => (i + 1) + '. [' + judulPendek(h.title) + '](' + String(h.url).replace(/\)/g, '%29').replace(/\s/g, '%20').replace(/"/g, '%22').replace(/'/g, '%27') + ')').join('\n');
 }
 
@@ -51,6 +78,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
   res.setHeader('Access-Control-Max-Age', '86400');
+  res.setHeader('Access-Control-Expose-Headers', 'X-Fahri-Model, X-Fahri-Via, X-Fahri-Ms');
   if (req.method === 'OPTIONS') return res.status(204).end();
 
   if (req.method === 'GET') return res.status(200).json({ versi: VERSI_SERVER, gemini: geminiSiap(false), googleSearch: geminiSiap(true), model: (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim(), groq: !!(process.env.GROQ_API_KEY || '').trim() });
@@ -72,9 +100,10 @@ export default async function handler(req, res) {
 Aturan WAJIB:
 - Jawab dalam Bahasa Indonesia yang sopan dan profesional, jelas, dan mudah dipahami. Sapa pengguna dengan "Anda" atau sapaan netral, dan hindari bahasa gaul
 - Prioritaskan PERTANYAAN TERAKHIR pengguna dan jangan melenceng ke topik lama yang tidak diminta
+- Kamu punya pengetahuan sendiri yang luas. Web hanyalah bahan tambahan untuk fakta yang berubah. Andalkan pengetahuan dan penalaranmu untuk penjelasan, konsep, sejarah, dan hal yang stabil; jangan menelan mentah-mentah isi web, apalagi dari sumber yang tidak jelas
 - DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Bila memang tidak ada datanya, katakan singkat dan lugas (misalnya: 'Data terbarunya belum saya temukan') lalu berikan apa yang tetap bisa dipastikan
 - Jawab langsung dan percaya diri seperti pakar: kalimat pertama berisi jawabannya. DILARANG memakai kalimat ragu seperti 'mungkin', 'sepertinya', 'saya kurang yakin', atau 'sejauh yang saya ketahui' untuk hal yang didukung data
-- Kalau user tanya "siapa kamu", jawab kamu Fahri Assistant buatan Fahri
+- Kalau user tanya "siapa kamu", jawab kamu Fahri Assistant buatan Fahri. Kalau ditanya model apa yang dipakai (GPT-4, ChatGPT, Gemini, Llama, dll.), patuhi baris "Model yang sedang menjalankanmu" yang ditambahkan di akhir instruksi ini; jangan mengaku GPT-4/ChatGPT/OpenAI bila tidak tertulis di sana
 - Panjang jawaban disesuaikan dengan pertanyaan, selalu seimbang antara ramah dan padat:
   * Sapaan, ucapan terima kasih, atau obrolan ringan: 1-2 kalimat yang hangat dan natural.
   * Pertanyaan faktual sederhana: kalimat pertama langsung berisi jawabannya, lalu 1-2 kalimat konteks atau tips yang benar-benar berguna (sekitar 40-90 kata).
@@ -144,6 +173,8 @@ isi file
     let hasilCari = [];
     let dicari = false;
     let opsiCari = null;
+    let modelDipakai = '';
+    const tandaiModel = () => { if (modelDipakai) { try { res.setHeader('X-Fahri-Model', modelDipakai.replace(/[^\x20-\x7E]/g, '')); } catch (e) {} } };
     let modeCepat = false;
     const waktu = {};
     // Pertanyaan lanjutan singkat ("kalau besok?", "klasemennya?") digabung dengan pertanyaan sebelumnya agar pencarian tetap nyambung
@@ -153,7 +184,7 @@ isi file
       if (sebelumnya && perluCari(sebelumnya.content)) teksCari = sebelumnya.content.trim().slice(0, 150) + ' ' + teksCari;
     }
     const paksaCari = body.forceSearch === true && String(lastText).trim().length >= 3;
-    if (paksaCari || perluCari(teksCari)) {
+    if (paksaCari || (body.modeCari !== 'mati' && perluCari(teksCari))) {
       dicari = true;
       const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
       let kota = ''; try { kota = decodeURIComponent(String(req.headers['x-vercel-ip-city'] || '')); } catch (e) {}
@@ -288,20 +319,23 @@ isi file
         const r = await fetch(url, {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`, ...extraHeaders },
-          body: JSON.stringify({ model, messages: cleanMsgs, temperature: modeFile ? 0.3 : (hasilCari.length ? 0.2 : 0.5), max_tokens: modeFile ? 4000 : 1000, stream: isStream })
+          body: JSON.stringify({ model, messages: denganIdentitas(cleanMsgs, labelModel(url, model)), temperature: modeFile ? 0.3 : (hasilCari.length ? 0.2 : 0.5), max_tokens: modeFile ? 4000 : 1000, stream: isStream })
         });
         clearTimeout(timer);
         if (!r.ok) return { ok: false };
         if (!isStream) {
           const d = await r.json();
           const text = d?.choices?.[0]?.message?.content?.trim() || '';
+          if (text) modelDipakai = labelModel(url, model);
           return { ok: !!text, text };
         }
+        modelDipakai = labelModel(url, model);
         return { ok: true, stream: r.body };
       } catch (e) { clearTimeout(timer); return { ok: false }; }
     }
 
     async function sendStream(streamBody) {
+      tandaiModel();
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
       const reader = streamBody.getReader();
       const decoder = new TextDecoder();
@@ -328,6 +362,7 @@ isi file
     }
 
     async function sendText(text) {
+      tandaiModel();
       if (isStream) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
         res.write(`data: ${JSON.stringify({ chunk: text })}\n\n`);
@@ -349,8 +384,8 @@ isi file
       if (sisa < 7000) return null;
       const model = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
       const sekarang = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' }) + ' WIB';
-      const tambahSearch = pakaiSearch ? '\n\nGunakan Google Search untuk memastikan fakta terkini sebelum menjawab, lalu jawab langsung dan percaya diri dengan fakta yang sudah terverifikasi. Sebutkan tanggal atau tahun kejadiannya. Bila informasi yang ditemukan sudah lama (lebih dari 2 minggu), katakan itu kejadian lama dan jangan menyebutnya sedang terjadi sekarang. Jangan menutup dengan pertanyaan tawaran.' : '';
-      const sys = 'Waktu sekarang: ' + sekarang + '.\n' + cleanMsgs.filter(m => m.role === 'system' && !/^Peringatan: pencarian web tidak menemukan/.test(m.content)).map(m => m.content).join('\n\n') +
+      const tambahSearch = pakaiSearch ? '\n\nGunakan Google Search HANYA untuk fakta yang berubah (kabar terbaru, skor, harga, jabatan, jadwal). Pilih sumber tepercaya (media nasional dan internasional besar, kantor berita, situs resmi pemerintah atau lembaga); abaikan media sosial, forum, blog, dan situs gosip atau clickbait. Untuk fakta yang stabil (sejarah, sains, definisi, konsep) pakai pengetahuanmu sendiri. Klaim sensitif (kematian, penangkapan, skandal, kesehatan, bencana, politik) hanya dinyatakan sebagai fakta bila didukung minimal 2 sumber tepercaya; bila tidak, tulis jelas belum terkonfirmasi. Sintesiskan dengan bahasamu sendiri (jangan menyalin), sebutkan tanggal kejadian, dan bila informasinya sudah lama (lebih dari 2 minggu) katakan itu kejadian lama, bukan yang sedang terjadi sekarang. Jawab langsung dan percaya diri untuk hal yang terkonfirmasi. Jangan menutup dengan pertanyaan tawaran.' : '';
+      const sys = 'Waktu sekarang: ' + sekarang + '.\n' + barisIdentitas('Google Gemini (' + model + ')') + '\n\n' + cleanMsgs.filter(m => m.role === 'system' && !/^Peringatan: pencarian web tidak menemukan/.test(m.content)).map(m => m.content).join('\n\n') +
         tambahSearch;
       const isi = [];
       for (const m of cleanMsgs.filter(x => x.role !== 'system')) {
@@ -396,6 +431,8 @@ isi file
     {
       const g = await tanyaGemini(dicari && !modeFile);
       if (g) {
+        modelDipakai = 'Google Gemini (' + (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim() + ')';
+        tandaiModel();
         console.log('FAHRI via=gemini' + (dicari && !modeFile ? '+search' : '') + ' ' + JSON.stringify({ ...waktu, total: Date.now() - T0 }));
         res.setHeader('X-Fahri-Via', 'gemini'); res.setHeader('X-Fahri-Ms', String(Date.now() - T0));
         if (isStream) return await sendText(g.teks);
@@ -512,11 +549,11 @@ isi file
         const r = await fetch('https://api.cohere.com/v2/chat', {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.COHERE_API_KEY}` },
-          body: JSON.stringify({ model: 'command-a-03-2025', messages: cleanMsgs, temperature: 0.5, max_tokens: modeFile ? 4000 : 1000 })
+          body: JSON.stringify({ model: 'command-a-03-2025', messages: denganIdentitas(cleanMsgs, 'Cohere Command A'), temperature: 0.5, max_tokens: modeFile ? 4000 : 1000 })
         });
         const d = await r.json();
         const out = d?.message?.content?.[0]?.text?.trim() || '';
-        if (out) return await sendText(out);
+        if (out) { modelDipakai = 'Cohere Command A'; return await sendText(out); }
       } catch {}
       finally {
         clearTimeout(cohereTimer);
@@ -526,11 +563,11 @@ isi file
     // CADANGAN TERAKHIR - Pollinations, tanpa API Key, gratis
     if (Date.now() - T0 < 48000) try {
       const pc = new AbortController(); const pt = setTimeout(() => pc.abort(), 8000);
-      const pr = await fetch('https://text.pollinations.ai/' + encodeURIComponent((hasilCari.length ? konteksCari(hasilCari).slice(0, 1400) + '\n\nJawab dalam Bahasa Indonesia, hanya berdasarkan data di atas. Pertanyaan: ' : '') + lastText), { headers: { 'Accept': 'text/plain' }, signal: pc.signal });
+      const pr = await fetch('https://text.pollinations.ai/' + encodeURIComponent('Kamu adalah Fahri Assistant. Model yang menjalankanmu tidak diketahui (layanan cadangan Pollinations); jangan mengaku sebagai GPT-4 atau ChatGPT. Jawab dalam Bahasa Indonesia.\n\n' + (hasilCari.length ? konteksCari(hasilCari).slice(0, 1400) + '\n\nJawab dalam Bahasa Indonesia, hanya berdasarkan data di atas. Pertanyaan: ' : '') + lastText), { headers: { 'Accept': 'text/plain' }, signal: pc.signal });
       clearTimeout(pt);
       if (pr.ok) {
         const ptext = (await pr.text()).trim();
-        if (ptext) return await sendText(ptext);
+        if (ptext) { modelDipakai = 'Pollinations (model tidak diketahui)'; return await sendText(ptext); }
       }
     } catch {}
     return await sendText('Mohon maaf, seluruh layanan AI sedang sibuk. Silakan kirim kembali pertanyaan yang sama.');

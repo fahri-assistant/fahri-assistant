@@ -31,13 +31,27 @@ const RE_PERISTIWA = /\b(pensiun|meninggal|wafat|cerai|menikah|hamil|ditangkap|t
 const RE_JABATAN = /\b(presiden|wakil presiden|gubernur|bupati|wali kota|walikota|menteri|pelatih|kapolri|panglima|ceo|direktur utama|ketua umum|juara bertahan|top skor|topskor)\b/i;
 const RE_TANYA = /\?|\b(apakah|benarkah|betulkah|kapan|siapa|berapa|sudah|belum|masih|sedang|akan|jadi)\b/i;
 const RE_TANPA_CARI = /\b(kode|coding|program|pemrograman|fungsi|error|bug|python|javascript|html|css|sql|rumus|persamaan|integral|turunan|matematika|hitung|resep|puisi|pantun|cerpen|cerita|esai|essay|surat|terjemah(?:kan)?|artinya|sinonim|antonim|kalimat|grammar|rangkum|ringkas|parafrase|buatkan|tuliskan|soal latihan|flashcard)\b/i;
+// Pemicu pencarian BERTINGKAT. Web hanya dipakai bila jawabannya memang berubah seiring waktu; selebihnya AI menjawab dari pengetahuannya sendiri.
+//  1) selalu mencari: topik yang dari sifatnya real-time (skor, kurs, cuaca, berita, viral, harga, ...)
+//  2) mencari bila ada petunjuk waktu ("sekarang", "terbaru", "kapan", ...) DAN topiknya sering berubah
+//  3) mencari untuk klaim peristiwa tentang tokoh ("apakah X pensiun?") karena rawan kabar lama/hoaks
+const RE_REALTIME = /\b(berita|news|skor|klasemen|kurs|cuaca|gempa|viral|trending|heboh|ramai|netizen|fyp|gosip|ihsg|saham|bitcoin|btc|ethereum|kripto|crypto|emas|antam|minyak|brent|nasdaq|wall street|dow jones|bbm|bensin|harga(?! diri)|sholat|salat|shalat|imsak|adzan|azan|libur nasional|tanggal merah|cuti bersama|polusi|kualitas udara|aqi|terkini|barusan|baru saja|baru-baru ini)\b/i;
+const RE_RECENCY = /\b(hari ini|sekarang|saat ini|kini|terbaru|kemarin|besok|lusa|minggu ini|bulan ini|tahun ini|malam ini|live|update|akhir-akhir ini|belakangan ini|terakhir|kapan|2026|2027)\b/i;
+const RE_TOPIK = /\b(jadwal|hasil|pertandingan|laga|liga|timnas|bola|transfer|juara|piala|motogp|f1|formula 1|nba|nfl|bwf|bulutangkis|tenis|ufc|mma|rilis|konser|film|artis|selebriti|pemilu|pilkada|pilpres|demo|bencana|banjir|kecelakaan|dolar|usd|euro|peringkat|standings)\b/i;
+const RE_PERISTIWA_KUAT = /\b(pensiun|meninggal|wafat|cerai|menikah|hamil|ditangkap|tersangka|dipecat|mundur|dilantik|hengkang|dikontrak|bergabung|cedera|tewas)\b/i;
+const RE_KLAIM = /\b(apakah|benarkah|betulkah|kabarnya|katanya|isu|hoaks|hoax)\b/i;
+const NAMA_DIRI = /\s[A-Z][a-zà-ÿ]{2,}/;
 export function perluCari(teks) {
   const t = String(teks || '');
-  if (RE_CARI.test(t)) return true;
+  if (RE_REALTIME.test(t)) return true;
   if (RE_TANPA_CARI.test(t)) return false;
-  if (RE_PERISTIWA.test(t) || RE_JABATAN.test(t)) return true;
-  // nama diri (huruf kapital setelah kata pertama) dalam pertanyaan bernada "kondisi sekarang"
-  return RE_TANYA.test(t) && /\b(masih|sudah|belum|sedang|akan)\b/i.test(t) && /\s[A-Z][a-zà-ÿ]{2,}/.test(t);
+  const recency = RE_RECENCY.test(t);
+  const tim = timOlahraga(t).length > 0;
+  if (recency && (RE_TOPIK.test(t) || RE_PERISTIWA.test(t) || RE_JABATAN.test(t) || tim)) return true;
+  if (tim && /\b(skor|jadwal|main|bermain|kalah|menang|hasil|pertandingan|laga|lawan|vs)\b/i.test(t)) return true;
+  if (RE_PERISTIWA_KUAT.test(t) && (RE_KLAIM.test(t) || NAMA_DIRI.test(t))) return true;
+  if (/\b(masih|sudah|sedang)\b/i.test(t) && NAMA_DIRI.test(t) && /\b(main|bermain|membela|klub|tim|pelatih|melatih|jabatan|menjabat)\b/i.test(t)) return true;
+  return false;
 }
 
 const RE_SEGAR = /\b(terbaru|terkini|hari ini|sekarang|barusan|kemarin|viral|trending|heboh|ramai|live|minggu ini)\b/i;
@@ -580,7 +594,7 @@ async function rssMedia(url, nama, q, maks) {
   const skor = x => kata.reduce((n, w) => n + ((x.title + ' ' + x.desk).toLowerCase().includes(w) ? 1 : 0), 0);
   let pilih = kata.length ? item.filter(x => skor(x) > 0).sort((a, b) => skor(b) - skor(a)) : [];
   if (!pilih.length) pilih = item;
-  return pilih.slice(0, maks).map(x => ({ title: x.title, url: x.url, baca: true, snippet: [nama, x.tgl ? wib(x.tgl) + ' (' + umurLabel(Date.parse(x.tgl)) + ')' : '', x.desk].filter(Boolean).join(' • ') }));
+  return pilih.slice(0, maks).map(x => ({ title: x.title, url: x.url, baca: true, _ms: Date.parse(x.tgl) || 0, snippet: [nama, x.tgl ? wib(x.tgl) + ' (' + umurLabel(Date.parse(x.tgl)) + ')' : '', x.desk].filter(Boolean).join(' • ') }));
 }
 async function rssGabung(t) {
   const q = kueriBersih(t) || String(t || '').slice(0, 120);
@@ -609,6 +623,19 @@ async function perkayaIsi(daftar) {
     const isi = await isiArtikel(h.url);
     if (isi) h.snippet = (h.snippet ? h.snippet + ' | ' : '') + 'Isi artikel: ' + isi;
   }));
+}
+
+// Label keandalan tiap hasil. Dipakai untuk menyaring sumber lemah dan diteruskan ke AI agar ia tahu mana yang boleh dijadikan fakta.
+const HOST_RESMI = /(\.go\.id|\.gov|\.ac\.id|\.edu|bmkg|who\.int|un\.org|worldbank|imf\.org)$/i;
+function kelasDari(p, h) {
+  if (p === 1) return 'DATA LANGSUNG';
+  if (p === 2) return 'SINYAL TREN';
+  if (p === 3) return 'REFERENSI';
+  const nama = (h._sumber || '') + ' ' + String(h.snippet || '').split(' • ')[0];
+  const host = hostDari(h.url);
+  if (BLOK_SUMBER.test(nama) || BLOK_SUMBER.test(host)) return 'LAINNYA';
+  if (HOST_RESMI.test(host) || SUMBER_TERPERCAYA.test(nama) || SUMBER_TERPERCAYA.test(host)) return 'MEDIA TEPERCAYA';
+  return 'LAINNYA';
 }
 
 // ===== Pengatur: pilih sumber sesuai isi pertanyaan, jalankan paralel =====
@@ -640,7 +667,7 @@ export async function cariTerkini(teks, opsi = {}) {
   // Prioritas 2-3: viral / sedang ramai
   if (RE_VIRAL.test(t)) {
     tambah(2, () => cache('tren', 300000, trenGoogle));
-    tambah(3, () => cache('wikipop', 3600000, wikiPopuler));
+    // (wikiPopuler tidak dipanggil lagi: sinyalnya berisik dan sering tidak berkaitan dengan pertanyaan)
   }
 
   // ----- Tambahan: pasar, sholat, libur, udara, ringkasan Wikipedia, RSS media -----
@@ -675,7 +702,13 @@ export async function cariTerkini(teks, opsi = {}) {
 
   selesai.sort((a, b) => a.p - b.p);
   const lihat = new Set();
-  const akhir = selesai.flatMap(s => s.h).filter(h => { const k = h.url + '|' + h.title; return h.url && !lihat.has(k) && lihat.add(k); }).slice(0, 16);
+  let akhir = selesai.flatMap(s => s.h.map(h => { if (!h.kelas) h.kelas = kelasDari(s.p, h); return h; }))
+    .filter(h => { const k = h.url + '|' + h.title; return h.url && !lihat.has(k) && lihat.add(k); });
+  // Pertanyaan terkini: berita yang lebih tua dari 45 hari bukan "kabar terbaru"
+  if (faktaTerkini) akhir = akhir.filter(h => !h._ms || (Date.now() - h._ms) < 45 * 86400000);
+  // Bila ada sumber kuat (data langsung / media tepercaya / referensi), sumber lemah dibuang; bila tidak ada, sisakan paling banyak 2 dan beri label
+  const kuat = akhir.filter(h => h.kelas !== 'LAINNYA');
+  akhir = (kuat.some(h => h.kelas !== 'SINYAL TREN') ? kuat : kuat.concat(akhir.filter(h => h.kelas === 'LAINNYA').slice(0, 2))).slice(0, 10);
   if (!opsi.cepat && (!adaData || RE_VIRAL.test(t))) await perkayaIsi(akhir);
   return akhir;
 }
