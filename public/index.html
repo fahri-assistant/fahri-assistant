@@ -3319,11 +3319,15 @@ function picuInput(el){ try{ el.dispatchEvent(new Event('input',{bubbles:true}))
 /* ---------- 1) Tambahan data pada permintaan ke /api/chat ---------- */
 var fetchAsli=window.fetch.bind(window);
 window.fetch=function(input,init){
+  var chatReq=false;
   try{
     var url=typeof input==='string'?input:(input&&input.url)||'';
     if(url.indexOf('/api/chat')>-1 && init && typeof init.body==='string'){
+      chatReq=true;
       var p=JSON.parse(init.body);
-      if(window.__f_paksaCariSekali || ls('f_web_selalu','0')==='1'){ p.forceSearch=true; window.__f_paksaCariSekali=false; }
+      var modeW=ls('f_web_mode', ls('f_web_selalu','0')==='1'?'selalu':'auto');
+      if(window.__f_paksaCariSekali || modeW==='selalu'){ p.forceSearch=true; window.__f_paksaCariSekali=false; }
+      else if(modeW==='mati'){ p.modeCari='mati'; }
       var L=null; try{ L=JSON.parse(ls('f_lokasi','null')); }catch(e){}
       if(L && typeof L.lat==='number' && typeof L.lon==='number') p.lokasi={lat:L.lat,lon:L.lon,nama:L.nama||''};
       var bhs=ls('f_bahasa','');
@@ -3332,7 +3336,9 @@ window.fetch=function(input,init){
       init=Object.assign({},init,{body:JSON.stringify(p)});
     }
   }catch(e){}
-  return fetchAsli(input,init);
+  var hasil=fetchAsli(input,init);
+  if(chatReq) hasil=hasil.then(function(r){ try{ var m=r.headers.get('X-Fahri-Model'); if(m){ window.__f_modelTerakhir=m; lset('f_model_terakhir',m); } }catch(e){} return r; });
+  return hasil;
 };
 
 /* ---------- 2) Cek terbaru + mode Selalu cari web ---------- */
@@ -3348,15 +3354,16 @@ window.__f_cekTerbaru=function(bubble){
   try{ if(typeof send==='function'){ send(); return; } }catch(e){}
   if(sb) sb.click();
 };
+function modeWeb(){ return ls('f_web_mode', ls('f_web_selalu','0')==='1'?'selalu':'auto'); }
 function labelWeb(){
   var it=document.querySelector('[data-a="web-selalu"]');
-  if(it) it.innerHTML='<span>🌐</span>Cari web: '+(ls('f_web_selalu','0')==='1'?'Selalu':'Otomatis');
+  if(it) it.innerHTML='<span>🌐</span>Cari web: '+({auto:'Otomatis',selalu:'Selalu',mati:'Mati'})[modeWeb()];
 }
 setInterval(function(){
   var menu=document.querySelector('#drawer .f-menu-kanan')||document.querySelector('#drawer .drawer-box'); if(!menu) return;
   if(!menu.querySelector('[data-a="web-selalu"]')){
     var it=document.createElement('button'); it.className='f-item'; it.setAttribute('data-a','web-selalu');
-    it.onclick=function(e){ e.preventDefault(); e.stopPropagation(); lset('f_web_selalu',ls('f_web_selalu','0')==='1'?'0':'1'); labelWeb(); };
+    it.onclick=function(e){ e.preventDefault(); e.stopPropagation(); var urut={auto:'selalu',selalu:'mati',mati:'auto'}; lset('f_web_mode',urut[modeWeb()]); labelWeb(); toastInfo('Cari web: '+({auto:'Otomatis (hanya bila perlu)',selalu:'Selalu',mati:'Mati (AI menjawab dari pengetahuannya)'})[modeWeb()]); };
     var ref=menu.querySelector('[data-a="riwayat"]'); if(ref&&ref.nextSibling) menu.insertBefore(it,ref.nextSibling); else menu.appendChild(it);
   }
   labelWeb();
@@ -3529,7 +3536,8 @@ if(window.__fahriDiagVersi) return; window.__fahriDiagVersi=true;
 var UI='1.5.0', ENDPOINT='https://fahri-assistant.vercel.app/api/chat', terakhir=0;
 function tulis(teksServer){
   var el=document.querySelector('#drawer .drawer-ver'); if(!el) return;
-  el.innerHTML='Fahri Assistant v'+UI+' (tampilan)<br>'+teksServer+'<br>buatan FahriAI';
+  var mt=window.__f_modelTerakhir||''; try{ mt=mt||localStorage.getItem('f_model_terakhir')||''; }catch(e){}
+  el.innerHTML='Fahri Assistant v'+UI+' (tampilan)<br>'+teksServer+(mt?'<br>Jawaban terakhir: '+mt.replace(/</g,'&lt;'):'')+'<br>buatan FahriAI';
 }
 function cek(){
   if(Date.now()-terakhir<15000) return; terakhir=Date.now();
