@@ -1,5 +1,17 @@
 import { cekKuota } from './kuota.js';
 import { cariTerkini, perluCari } from './_web.js';
+
+const VERSI_SERVER = '1.5.0';
+function saklarMati(nama) { return /^(off|0|false)$/i.test((process.env[nama] || '').trim()); }
+// Gemini "siap" bila kunci ada, tidak dimatikan lewat GEMINI_PRIMARY, dan tidak sedang masa istirahat setelah gagal
+// (agar satu gangguan Gemini tidak membuat SETIAP permintaan menunggu sampai timeout sebelum pindah ke cadangan).
+function geminiSiap(denganSearch) {
+  if (!(process.env.GEMINI_API_KEY || '').trim() || saklarMati('GEMINI_PRIMARY')) return false;
+  if (Date.now() < (globalThis.__geminiRusakSampai || 0)) return false;
+  if (denganSearch && saklarMati('GEMINI_SEARCH')) return false;
+  return true;
+}
+const PERINGATAN_TANPA_DATA = 'Peringatan: pencarian web tidak menemukan data untuk pertanyaan ini. Jangan menjawab fakta terkini (skor, jadwal, jabatan, harga, kabar terbaru) dari ingatan karena bisa sudah usang. Katakan lugas bahwa data terbarunya belum ditemukan, lalu berikan informasi terakhir yang kamu ketahui dengan menyebut perkiraan waktunya, tanpa kalimat ragu yang berputar-putar.';
 // Pembatas pemakaian sederhana per alamat IP (tersimpan di memori fungsi; cukup untuk menahan penyalahgunaan ringan)
 const _hits = globalThis.__rl || (globalThis.__rl = new Map());
 function terlaluBanyak(req, nama, maks, jendelaMs) {
@@ -36,11 +48,12 @@ export default async function handler(req, res) {
   const T0 = Date.now();
   // CORS: izinkan aplikasi (APK/WebView) dan alamat lain memanggil API ini
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
   res.setHeader('Access-Control-Max-Age', '86400');
   if (req.method === 'OPTIONS') return res.status(204).end();
 
+  if (req.method === 'GET') return res.status(200).json({ versi: VERSI_SERVER, gemini: geminiSiap(false), googleSearch: geminiSiap(true), model: (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim(), groq: !!(process.env.GROQ_API_KEY || '').trim() });
   if (req.method !== 'POST') return res.status(405).json({ reply: 'Method salah' });
   if (terlaluBanyak(req, 'chat', 40, 10 * 60 * 1000)) { res.setHeader('Retry-After', '120'); return res.status(429).json({ reply: 'Terlalu banyak permintaan. Mohon tunggu beberapa menit, lalu coba kembali.' }); }
   const kuotaChat = await cekKuota(req, 'chat');
@@ -130,6 +143,9 @@ isi file
     // Pencarian web: hanya untuk pertanyaan yang butuh info terbaru, dan hanya kalau key tersedia
     let hasilCari = [];
     let dicari = false;
+    let opsiCari = null;
+    let modeCepat = false;
+    const waktu = {};
     // Pertanyaan lanjutan singkat ("kalau besok?", "klasemennya?") digabung dengan pertanyaan sebelumnya agar pencarian tetap nyambung
     let teksCari = String(lastText);
     if (teksCari.length < 40 && !perluCari(teksCari) && (/\?/.test(teksCari) || /\b(kalau|bagaimana|gimana|lalu|terus|besok|kemarin|lusa|berapa|kapan|siapa|mana|lainnya)\b/i.test(teksCari))) {
@@ -148,9 +164,14 @@ isi file
           lokasi = { lat: Number(L.lat), lon: Number(L.lon), nama: String(L.nama || '').replace(/[^\p{L}\p{N} .,'-]/gu, '').slice(0, 40) };
         }
       } catch (e) {}
-      try { hasilCari = await cariTerkini(teksCari, { firecrawlKey, kota, lokasi }); } catch (e) { hasilCari = []; }
+      opsiCari = { firecrawlKey, kota, lokasi };
+      // Gemini sudah mencari di Google sendiri, jadi cukup ambil data langsung yang cepat (skor, kurs, cuaca, dll.) agar jawaban tidak menunggu.
+      modeCepat = geminiSiap(true) && !modeFile;
+      const tCari = Date.now();
+      try { hasilCari = await cariTerkini(teksCari, { ...opsiCari, cepat: modeCepat }); } catch (e) { hasilCari = []; }
+      waktu.cari = Date.now() - tCari;
       if (hasilCari.length) cleanMsgs.splice(1, 0, { role: 'system', content: konteksCari(hasilCari) });
-      else cleanMsgs.splice(1, 0, { role: 'system', content: 'Peringatan: pencarian web tidak menemukan data untuk pertanyaan ini. Jangan menjawab fakta terkini (skor, jadwal, jabatan, harga, kabar terbaru) dari ingatan karena bisa sudah usang. Katakan lugas bahwa data terbarunya belum ditemukan, lalu berikan informasi terakhir yang kamu ketahui dengan menyebut perkiraan waktunya, tanpa kalimat ragu yang berputar-putar.' });
+      else if (!modeCepat) cleanMsgs.splice(1, 0, { role: 'system', content: PERINGATAN_TANPA_DATA });
     }
     // Dokumen yang dibaca di aplikasi (PDF/DOCX/TXT) dan bahasa jawaban pilihan pengguna
     if (typeof body.dokumen === 'string' && body.dokumen.trim()) {
@@ -159,7 +180,7 @@ isi file
     }
     if (body.bahasa === 'English') cleanMsgs.splice(1, 0, { role: 'system', content: 'Pengguna memilih bahasa jawaban: English. Jawab seluruhnya dalam bahasa Inggris yang jelas, kecuali pengguna meminta bahasa lain. Aturan "jangan jawab bahasa Inggris" tidak berlaku.' });
     else if (body.bahasa === 'Jawa') cleanMsgs.splice(1, 0, { role: 'system', content: 'Pengguna memilih bahasa jawaban: Jawa. Jawab dalam bahasa Jawa yang sopan dan mudah dipahami, tambahkan arti singkat dalam bahasa Indonesia untuk istilah yang sulit. Aturan "jangan jawab bahasa Inggris" tetap berlaku.' });
-    const SUMBER = daftarSumber(hasilCari);
+    let SUMBER = daftarSumber(hasilCari);
 
     // ===== TANYA LEWAT FOTO: model vision Groq (Llama 4 Scout) =====
     const gambarUser = typeof body.image === 'string' ? body.image : '';
@@ -321,9 +342,9 @@ isi file
     // data dari _web.js (skor ESPN, kurs, cuaca, dll.) tetap diberikan sebagai konteks. Bila gagal atau kuota habis, lanjut ke antrean Groq dan lainnya.
     // Variabel opsional: GEMINI_MODEL (ganti model), GEMINI_SEARCH=off (matikan Google Search), GEMINI_PRIMARY=off (kembali ke Groq sebagai utama).
     async function tanyaGemini(pakaiSearch) {
+      if (!geminiSiap(false)) return null;
       const kunci = (process.env.GEMINI_API_KEY || '').trim();
-      if (!kunci || /^(off|0|false)$/i.test((process.env.GEMINI_PRIMARY || '').trim())) return null;
-      pakaiSearch = pakaiSearch && !/^(off|0|false)$/i.test((process.env.GEMINI_SEARCH || '').trim());
+      pakaiSearch = pakaiSearch && geminiSiap(true);
       const sisa = T0 + 46000 - Date.now();
       if (sisa < 7000) return null;
       const model = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
@@ -342,13 +363,19 @@ isi file
       if (!isi.length) return null;
       const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), Math.min(sisa - 2000, modeFile ? 40000 : (pakaiSearch ? 30000 : 20000)));
       try {
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
-          method: 'POST', signal: ctl.signal,
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: isi, ...(pakaiSearch ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: modeFile ? 4000 : 1500 } })
-        });
+        const urlG = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+        const dasar = { systemInstruction: { parts: [{ text: sys }] }, contents: isi, ...(pakaiSearch ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: modeFile ? 4000 : 1500 } };
+        // Model Gemini baru "berpikir" dulu sebelum menjawab sehingga lambat; tingkat rendah cukup untuk chat. GEMINI_THINKING=off untuk mematikan pengaturan ini.
+        const level = (process.env.GEMINI_THINKING || 'low').trim();
+        const bolehThinking = !saklarMati('GEMINI_THINKING') && !!level && !globalThis.__geminiTanpaThinking;
+        const kirim = (dgn) => fetch(urlG, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci },
+          body: JSON.stringify(dgn ? { ...dasar, generationConfig: { ...dasar.generationConfig, thinkingConfig: { thinkingLevel: level } } } : dasar) });
+        const tG = Date.now();
+        let r = await kirim(bolehThinking);
+        if (r.status === 400 && bolehThinking) { globalThis.__geminiTanpaThinking = true; console.error('GEMINI: pengaturan berpikir ditolak model ini, mengulang tanpa itu'); r = await kirim(false); }
         clearTimeout(tm);
-        if (!r.ok) { console.error('GEMINI gagal ' + r.status + ' - ' + (await r.text()).slice(0, 200).replace(/\s+/g, ' ')); return null; }
+        if (!r.ok) { console.error('GEMINI gagal ' + r.status + ' - ' + (await r.text()).slice(0, 200).replace(/\s+/g, ' ')); if (r.status !== 400) globalThis.__geminiRusakSampai = Date.now() + 90000; return null; }
+        waktu.gemini = Date.now() - tG; globalThis.__geminiRusakSampai = 0;
         const j = await r.json();
         const cand = j && j.candidates && j.candidates[0];
         const teks = (((cand && cand.content && cand.content.parts) || []).map(p => (p && !p.thought && p.text) || '').join('')).trim();
@@ -364,15 +391,29 @@ isi file
           if (baris.length >= 5) break;
         }
         return { teks, sumber: baris.length ? '\n\nSumber:\n' + baris.join('\n') : '' };
-      } catch (e) { clearTimeout(tm); console.error('GEMINI error: ' + (e && e.message ? e.message : e)); return null; }
+      } catch (e) { clearTimeout(tm); globalThis.__geminiRusakSampai = Date.now() + 90000; console.error('GEMINI error: ' + (e && e.message ? e.message : e)); return null; }
     }
     {
       const g = await tanyaGemini(dicari && !modeFile);
       if (g) {
+        console.log('FAHRI via=gemini' + (dicari && !modeFile ? '+search' : '') + ' ' + JSON.stringify({ ...waktu, total: Date.now() - T0 }));
+        res.setHeader('X-Fahri-Via', 'gemini'); res.setHeader('X-Fahri-Ms', String(Date.now() - T0));
         if (isStream) return await sendText(g.teks);
         return res.status(200).json({ reply: g.teks + (g.teks.includes('[[FILE:') ? '' : (g.sumber || SUMBER)) });
       }
     }
+
+    if (modeCepat && opsiCari) {
+      // Gemini gagal: lengkapi dengan pencarian penuh (berita, RSS, isi artikel) untuk model cadangan
+      const tF = Date.now();
+      try { hasilCari = await cariTerkini(teksCari, opsiCari); } catch (e) { hasilCari = []; }
+      waktu.cariPenuh = Date.now() - tF;
+      const idx = cleanMsgs.findIndex(m => m.role === 'system' && /^Waktu sekarang:/.test(m.content));
+      if (idx > -1) cleanMsgs.splice(idx, 1);
+      cleanMsgs.splice(1, 0, { role: 'system', content: hasilCari.length ? konteksCari(hasilCari) : PERINGATAN_TANPA_DATA });
+      SUMBER = daftarSumber(hasilCari);
+    }
+    console.log('FAHRI via=cadangan ' + JSON.stringify({ ...waktu, sampaiSini: Date.now() - T0, geminiSiap: geminiSiap(false) }));
 
     // ===== 14 AI ANTRIAN - SEMUA AKTIF =====
     // 1. GROQ - Utama, 8 detik

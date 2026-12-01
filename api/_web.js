@@ -669,14 +669,14 @@ export async function cariTerkini(teks, opsi = {}) {
 
   const selesai = [];
   let timer;
-  const jalan = tugas.map(x => x.fn().then(h => { if (h && h.length) selesai.push({ p: x.p, h }); }).catch(() => {}));
-  await Promise.race([Promise.all(jalan), new Promise(r => { timer = setTimeout(r, 8500); })]);
+  const jalan = (opsi.cepat ? tugas.filter(x => x.p === 1) : tugas).map(x => x.fn().then(h => { if (h && h.length) selesai.push({ p: x.p, h }); }).catch(() => {}));
+  await Promise.race([Promise.all(jalan), new Promise(r => { timer = setTimeout(r, opsi.cepat ? 3500 : 8500); })]);
   clearTimeout(timer);
 
   selesai.sort((a, b) => a.p - b.p);
   const lihat = new Set();
   const akhir = selesai.flatMap(s => s.h).filter(h => { const k = h.url + '|' + h.title; return h.url && !lihat.has(k) && lihat.add(k); }).slice(0, 16);
-  if (!adaData || RE_VIRAL.test(t)) await perkayaIsi(akhir);
+  if (!opsi.cepat && (!adaData || RE_VIRAL.test(t))) await perkayaIsi(akhir);
   return akhir;
 }
 
