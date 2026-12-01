@@ -405,7 +405,7 @@ body[data-theme="premium"] .suggest-card{background:rgba(139,92,246,.35) !import
 <div class="authbar" id="authBar"><div class="status-pill" id="statusPill"><span class="dot" id="statusDot"></span><span id="statusText">Belum login</span></div><div class="login-btns" id="loginBtns"><button class="btn btn-google" id="btnGoogle">G Login Google</button><button class="btn btn-github" id="btnGithub">◉ Login Github</button></div><button class="btn btn-logout" id="btnLog" style="color:#d8b4fe;border-color:#a855f7">Log</button><button class="btn btn-logout hidden" id="btnLogout">Logout</button></div>
 <div id="chat"><div class="twinkle"></div><div class="date-pill" id="datePill">Hari ini</div><div class="welcome" id="welcome"><div class="bubble ai"><div class="ai-row"><div class="mini-logo">F</div><span>Selamat datang. Saya Fahri Assistant, asisten AI buatan FahriAI. Silakan ajukan pertanyaan atau minta saya membuatkan gambar.</span><button class="tts-btn" onclick="speakText(this,this.parentElement.textContent)">🔊</button></div></div><div class="chips"><button class="chip" onclick="quick('Saya ingin mengajukan pertanyaan')"><i>💡</i>Ajukan Pertanyaan</button><button class="chip" onclick="quick('Buat Gambar')"><i>✨</i>Buat Gambar</button><button class="chip" onclick="quick('Bantu saya menyusun email formal')"><i>✉️</i>Menyusun Email Formal</button><button class="chip" onclick="quick('Jelaskan layanan yang tersedia di Fahri Assistant')"><i>ℹ️</i>Layanan Tersedia</button></div></div></div>
 <div class="composer"><input id="input" placeholder="Tanyakan sesuatu kepada Fahri..." autocomplete="off"><button id="sendBtn">➤</button></div>
-<div class="drawer" id="drawer"><div class="drawer-box"><div class="drawer-profile"><b id="drawerName">Pengguna</b><p id="drawerEmail">Belum login</p></div><button class="drawer-item" id="btnClearChat">🧹 Bersihkan Chat</button><button class="drawer-item" id="btnProfile">👤 Profil Pengguna</button><div class="theme-section"><div class="theme-title">🎨 TEMA</div><div class="theme-grid"><button class="theme-btn active" data-theme="original" onclick="setTheme('original')"><i></i>Fahri Original</button><button class="theme-btn" data-theme="midnight" onclick="setTheme('midnight')"><i></i>Midnight</button><button class="theme-btn" data-theme="ivory" onclick="setTheme('ivory')"><i></i>Ivory Clean</button><button class="theme-btn" data-theme="champagne" onclick="setTheme('champagne')"><i></i>Champagne</button><button class="theme-btn" data-theme="elegan" onclick="setTheme('elegan')"><i></i>Elegan</button><button class="theme-btn" data-theme="forest" onclick="setTheme('forest')"><i></i>Forest Calm</button></div></div><button class="drawer-item" id="btnCloseDrawer">✖ Tutup</button><div class="drawer-ver">Fahri Assistant v1.3.0<br>buatan FahriAI</div></div></div>
+<div class="drawer" id="drawer"><div class="drawer-box"><div class="drawer-profile"><b id="drawerName">Pengguna</b><p id="drawerEmail">Belum login</p></div><button class="drawer-item" id="btnClearChat">🧹 Bersihkan Chat</button><button class="drawer-item" id="btnProfile">👤 Profil Pengguna</button><div class="theme-section"><div class="theme-title">🎨 TEMA</div><div class="theme-grid"><button class="theme-btn active" data-theme="original" onclick="setTheme('original')"><i></i>Fahri Original</button><button class="theme-btn" data-theme="midnight" onclick="setTheme('midnight')"><i></i>Midnight</button><button class="theme-btn" data-theme="ivory" onclick="setTheme('ivory')"><i></i>Ivory Clean</button><button class="theme-btn" data-theme="champagne" onclick="setTheme('champagne')"><i></i>Champagne</button><button class="theme-btn" data-theme="elegan" onclick="setTheme('elegan')"><i></i>Elegan</button><button class="theme-btn" data-theme="forest" onclick="setTheme('forest')"><i></i>Forest Calm</button></div></div><button class="drawer-item" id="btnCloseDrawer">✖ Tutup</button><div class="drawer-ver">Fahri Assistant v1.5.0<br>buatan FahriAI</div></div></div>
 <div class="confirm" id="confirmClear"><div class="confirm-box"><div class="c-icon">🧹</div><b>Hapus Semua Chat?</b><p>Semua riwayat chat akan dihapus. Ini tidak bisa dibatalkan.</p><div class="confirm-row"><button class="confirm-btn cancel" id="btnCancelClear">Batal</button><button class="confirm-btn delete" id="btnYesClear">Ya, Hapus</button></div></div></div>
 <div class="profile" id="profilePopup"><div class="profile-box"><div class="profile-avatar" id="profileAvatar">F</div><b id="profileName">Pengguna</b><p class="p-email" id="profileEmail">Belum login</p><div class="profile-row"><span>Login dengan</span><b id="profileProvider" style="font-size:14px">-</b></div><div class="profile-row"><span>Status</span><b id="profileStatus" style="font-size:14px">Belum login</b></div><button class="profile-btn" id="btnCloseProfile">Tutup</button></div></div>
 <div id="logPanel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:18px">Log Chat</b><button id="btnCloseLog" style="background:#a855f7;border:0;color:#fff;padding:8px 14px;border-radius:999px;font-weight:700">Tutup</button></div><div class="log-box" id="logBox">Belum ada log</div><button id="btnClearLog" style="margin-top:12px;background:transparent;border:1px solid #ff6b81;color:#ff6b81;padding:10px;border-radius:999px">Hapus Semua Log</button></div>
@@ -786,7 +786,7 @@ function buildDrawer(){
     if(a==='bahasa'){ var x=prompt('1 = Indonesia\n2 = English\n3 = Jawa'); if(x==='2') alert('English aktif!'); else if(x==='3') alert('Jawa aktif!'); else alert('Indonesia aktif!'); }
     if(a==='bagikan'){ if(navigator.share) navigator.share({title:'Fahri Assistant', url:location.href}); else alert('Copy link: '+location.href); }
     if(a==='bantuan') alert('CARA PAKAI:\n1. Ketik untuk chat\n2. 📎 Kirim foto / PDF untuk dirangkum\n3. 🎤 Ngomong jadi teks\n4. 🃏 Flashcards buat hafalan\n5. 📄 Template Cepat buat surat / caption\n6. ✅ To-Do buat tugas\n7. 🔖 Bookmark jawaban bagus\n8. 🌐 Auto Translate di garis 3');
-    if(a==='tentang') alert('Fahri Assistant v1.4.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.\n\nDibuat untuk umum.');
+    if(a==='tentang') alert('Fahri Assistant v1.5.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.\n\nDibuat untuk umum.');
     if(a==='hapus'){ if(confirm('Yakin hapus SEMUA chat?')){ var ch=window.__f_getChat(); if(ch) ch.innerHTML=''; } }
   });
   if(localStorage.getItem('fahri_light')==='1') document.body.classList.add('f-light');
@@ -1058,7 +1058,7 @@ function cobaIsiDrawer(){
     if(a==='bahasa'){ var x=prompt('1 = Indonesia\n2 = English\n3 = Jawa'); if(x==='2') alert('English aktif!'); else if(x==='3') alert('Jawa aktif!'); else alert('Indonesia aktif!'); }
     if(a==='bagikan'){ if(navigator.share) navigator.share({title:'Fahri Assistant', url:location.href}); else alert('Copy link: '+location.href); }
     if(a==='bantuan') alert('CARA PAKAI:\n1. Ketik untuk chat\n2. 📎 Kirim foto / PDF\n3. 🎤 Ngomong jadi teks\n4. 🃏 Flashcards\n5. 📄 Template Cepat\n6. ✅ To-Do\n7. 🔖 Bookmark');
-    if(a==='tentang') alert('Fahri Assistant v1.4.0\nAsisten AI untuk belajar, kerja, dan sehari-hari.');
+    if(a==='tentang') alert('Fahri Assistant v1.5.0\nAsisten AI untuk belajar, kerja, dan sehari-hari.');
     if(a==='hapus'){ if(confirm('Yakin hapus SEMUA chat?')){ var ch=document.querySelector('#chat'); if(ch) ch.innerHTML=''; } }
   });
   if(localStorage.getItem('fahri_light')==='1') document.body.classList.add('f-light');
@@ -1163,7 +1163,7 @@ document.addEventListener('click', function(e){
   }
   if(a==='tentang'){
     e.preventDefault(); e.stopPropagation();
-    showAppPopup({icon:'ℹ️', title:'Tentang Aplikasi', msg:'Fahri Assistant v1.4.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.', showCancel:false});
+    showAppPopup({icon:'ℹ️', title:'Tentang Aplikasi', msg:'Fahri Assistant v1.5.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.', showCancel:false});
   }
   if(a==='bagikan'){
     e.preventDefault(); e.stopPropagation();
@@ -1477,6 +1477,8 @@ function openInfoTerkini(){
   ov.addEventListener('click',function(e){ if(e.target===ov) ov.remove(); });
 }
 
+window.openInfoTerkini=openInfoTerkini;
+
 // --- 5. CARI WEB REAL-TIME ---
 function openCariWeb(){
   var SUMBER=[['wiki-id','📘 Wikipedia ID'],['wiki-en','🌍 Wikipedia EN'],['berita','📰 Berita'],['umum','🔎 Web umum'],['tren','🔥 Viral'],['olahraga','⚽ Olahraga'],['pasar','📈 Saham & Emas'],['kurs','💱 Kurs'],['kripto','🪙 Kripto'],['cuaca','☁️ Cuaca'],['gempa','🌋 Gempa'],['sholat','🕌 Sholat'],['libur','📅 Libur'],['udara','🌫️ Udara'],['media','🗞️ Antara & CNN'],['tekno','💻 Teknologi']];
@@ -1622,15 +1624,15 @@ function buildSheet(){
   if(document.getElementById('f-sheet')) return;
   var s=document.createElement('div'); s.id='f-sheet';
   s.innerHTML='<div id="f-sheet-box"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">✨ Semua Fitur</h3><button id="f-sheet-x" style="width:32px;height:32px;border-radius:50%;border:none;background:#333;color:#fff">✕</button></div><p style="font-size:12px;opacity:.6;margin:6px 0 0">Pilih satu fitur untuk langsung menggunakannya.</p><div class="f-grid">'
+    +'<button data-f="ngobrol"><span>🎙️</span>Percakapan Suara</button>'
+    +'<button data-f="info"><span>🔥</span>Info Terkini</button>'
+    +'<button data-f="web"><span>🌐</span>Cari Web</button>'
+    +'<button data-f="pdf"><span>📄</span>Baca Dokumen</button>'
+    +'<button data-f="gambar"><span>🎨</span>Buat Gambar</button>'
+    +'<button data-f="edit"><span>✏️</span>Edit Foto</button>'
     +'<button data-f="flash"><span>🃏</span>Flashcards</button>'
     +'<button data-f="template"><span>📄</span>Template</button>'
     +'<button data-f="todo"><span>✅</span>To-Do</button>'
-    +'<button data-f="pdf"><span>📋</span>Baca Dokumen</button>'
-    +'<button data-f="gambar"><span>🎨</span>Buat Gambar</button>'
-    +'<button data-f="edit"><span>✏️</span>Edit Foto</button>'
-    +'<button data-f="web"><span>🌐</span>Cari Web</button>'
-    +'<button data-f="info"><span>🔥</span>Info Terkini</button>'
-    +'<button data-f="ngobrol"><span>🎙️</span>Percakapan Suara</button>'
     +'<button data-f="cari"><span>🔍</span>Cari Chat</button>'
     +'<button data-f="simpan"><span>📌</span>Tersimpan</button>'
     +'<button data-f="export"><span>📤</span>Export</button>'
@@ -1649,7 +1651,7 @@ function buildSheet(){
     if(f==='edit'){ var o4=document.getElementById('f-q-edit')||document.getElementById('f-q2-edit'); if(o4) o4.click(); }
     if(f==='web'){ var o5=document.getElementById('f-q-web')||document.getElementById('f-q2-web'); if(o5) o5.click(); }
     if(f==='ngobrol'){ if(window.openNgobrol) window.openNgobrol(); }
-    if(f==='info'){ if(window.openInfoTerkini) window.openInfoTerkini(); }
+    if(f==='info'){ var o7=document.getElementById('f-q-info'); if(o7) o7.click(); else if(window.openInfoTerkini) window.openInfoTerkini(); }
     if(f==='cari'){ var o7=document.getElementById('f-h-cari')||document.getElementById('f-h2-cari'); if(o7) o7.click(); }
     if(f==='simpan'){ var arr=JSON.parse(localStorage.getItem('fahri_simpan')||'[]'); if(window.__f_showAppPopup) window.__f_showAppPopup({icon:'📌', title:'Chat Tersimpan', msg:arr.length?arr.slice(-5).join('\n---\n'):'Belum ada chat disimpan.', showCancel:false}); }
     if(f==='export'){ var o8=document.getElementById('f-h-export')||document.getElementById('f-h2-export'); if(o8) o8.click(); }
@@ -1715,10 +1717,11 @@ function bersih(){
       b2.onclick=function(){ try{ window.__f_bicara(tx); }catch(e){} };
       var b3=document.createElement('button'); b3.textContent='🔖 Bookmark';
       b3.onclick=function(){ try{ var arr2=JSON.parse(localStorage.getItem('fahri_bookmark')||'[]'); arr2.push(tx); localStorage.setItem('fahri_bookmark', JSON.stringify(arr2)); b3.textContent='✅ Bookmark'; }catch(e){} };
-      wrap.appendChild(b1); wrap.appendChild(b2); wrap.appendChild(b3);
  var b4=document.createElement('button'); b4.textContent='📋 Salin';
  b4.onclick=function(){ window.__f_salin(tx,function(ok){ b4.textContent=ok?'✅ Tersalin':'⚠️ Gagal'; setTimeout(function(){ b4.textContent='📋 Salin'; },1600); }); };
- wrap.appendChild(b4);
+ var b5=document.createElement('button'); b5.textContent='🌐 Cek terbaru';
+ b5.onclick=function(){ try{ if(window.__f_cekTerbaru) window.__f_cekTerbaru(b); }catch(e){} };
+ wrap.appendChild(b2); wrap.appendChild(b4); wrap.appendChild(b5); wrap.appendChild(b1); wrap.appendChild(b3);
       b.appendChild(wrap);
  }
  b.dataset.fSig=b.textContent.length+':'+b.childElementCount+':'+(b.querySelector('.typing-cursor')?1:0);
@@ -1731,13 +1734,7 @@ function bersih(){
     if(k && k===prev){ b.remove(); return; }
     prev=k;
   });
-  var inp=document.querySelector('input[placeholder*="Tanya"]')||document.querySelector('textarea[placeholder*="Tanya"]');
-  if(inp && inp.parentElement){
-    inp.parentElement.querySelectorAll('button').forEach(function(btn){
-      var t=(btn.textContent||'').trim();
-      if(t==='🎤'||t==='🎙️'||t.indexOf('🎤')!==-1||t.indexOf('🎙️')!==-1){ btn.classList.add('f-mic-hapus'); btn.remove(); }
-    });
-  }
+  /* Tombol mikrofon dikte dipertahankan di kolom ketik (dulu dihapus di sini). */
   if(Date.now()-(window.__f_hd||0)>5000) try{ window.__f_hd=Date.now(); var h=JSON.parse(localStorage.getItem('fahri_history')||'[]'); var out=[]; h.forEach(function(m){ var pv=out[out.length-1]; if(pv && pv.role===m.role && pv.content===m.content) return; out.push(m); }); if(out.length!==h.length) localStorage.setItem('fahri_history', JSON.stringify(out)); }catch(e){}
 }
 var _bt=0; var obs=new MutationObserver(function(){ if(_bt) return; _bt=setTimeout(function(){ _bt=0; bersih(); },350); });
@@ -2828,9 +2825,29 @@ body[data-theme="elegan"] #fUmpan .nilai button.on{ border-color:var(--el-acc) !
     news:'<rect x="3" y="4" width="15" height="16" rx="2"/><path d="M18 8h3v10a2 2 0 0 1-2 2"/><path d="M7 8h7M7 12h7M7 16h4"/>',
     up:'<path d="M7 11v9H4v-9z"/><path d="M7 11l4-7a2.2 2.2 0 0 1 2.6 2.6L13 10h5.5a2 2 0 0 1 2 2.4l-1.3 6A2 2 0 0 1 17.3 20H7"/>',
     down:'<path d="M7 13V4H4v9z"/><path d="M7 13l4 7a2.2 2.2 0 0 0 2.6-2.6L13 14h5.5a2 2 0 0 0 2-2.4l-1.3-6A2 2 0 0 0 17.3 4H7"/>',
-    meh:'<circle cx="12" cy="12" r="9"/><path d="M8.5 15h7"/><path d="M9 9.5h.01M15 9.5h.01"/>'
+    meh:'<circle cx="12" cy="12" r="9"/><path d="M8.5 15h7"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+    flame:'<path d="M12 3c.6 3.2 4.5 5 4.5 9.5a4.5 4.5 0 0 1-9 0c0-1.8.8-3 1.8-4 .3 1.2.9 1.8 1.6 2C10.6 7.8 11.2 5.4 12 3z"/>',
+    trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a1 1 0 0 0-1 1c0 2.2 1.6 3.5 4 3.5M16 6h3a1 1 0 0 1 1 1c0 2.2-1.6 3.5-4 3.5"/><path d="M12 13v4M8.5 20h7M10 17h4"/>',
+    ball:'<circle cx="12" cy="12" r="9"/><path d="M12 8.2l3.4 2.5-1.3 4H9.9l-1.3-4z"/><path d="M12 3v5.2M15.4 10.7L20.5 9M14.1 14.7l3 4.2M9.9 14.7l-3 4.2M8.6 10.7L3.5 9"/>',
+    hoop:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18"/><path d="M5.7 5.7c3.4 3.2 3.4 9.4 0 12.6M18.3 5.7c-3.4 3.2-3.4 9.4 0 12.6"/>',
+    exchange:'<path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/>',
+    trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    coin:'<circle cx="12" cy="12" r="9"/><path d="M14.6 9.3C14 8.5 13.1 8 12 8c-1.5 0-2.6.8-2.6 2s1 1.6 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2c-1.1 0-2-.5-2.6-1.3M12 6v2M12 16v2"/>',
+    cloud:'<path d="M7 19a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 11a4 4 0 0 1-.5 8z"/>',
+    pulse:'<path d="M2 12h4l2.5-6 4 12 2.5-6H22"/>',
+    calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    wind:'<path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/>',
+    pause:'<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+    play:'<path d="M7 4.5v15l12-7.5z"/>',
+    stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
+    hourglass:'<path d="M6 3h12M6 21h12"/><path d="M7 3c0 5 5 5.5 5 9s-5 4-5 9M17 3c0 5-5 5.5-5 9s5 4 5 9"/>',
+    thought:'<path d="M7.5 16.5a4 4 0 0 1-.6-7.9A5.5 5.5 0 0 1 17.5 9a3.8 3.8 0 0 1-.5 7.5z"/><circle cx="8" cy="20" r="1"/><circle cx="5" cy="22" r=".5"/>',
+    laptop:'<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
+    volumeOff:'<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+    fastfwd:'<path d="M4 6l8 6-8 6z"/><path d="M12 6l8 6-8 6z"/>',
+    flag:'<path d="M5 21V4"/><path d="M5 4h12l-2.5 4 2.5 4H5"/>'
   };
-  var MAP={'✅':'check','🔖':'bookmark','🌐':'globe','🌍':'globe','🕌':'mosque','✨':'sparkles','🔊':'volume','🗣':'volume','📋':'copy','🎤':'mic','🎙':'mic','🃏':'cards','📄':'file','📌':'pin','🌦':'cloudrain','🌧':'cloudrain','🌤':'cloudsun','⛅':'cloudsun','☀':'sun','🌙':'moon','🌇':'sunset','💧':'drop','💬':'chat','✏':'pencil','✍':'pencil','📝':'note','🎨':'palette','🔍':'search','🔎':'search','❓':'help','📎':'clip','😕':'alert','⚠':'alert','ℹ':'info','⛔':'ban','↗':'share','📤':'share','🔔':'bell','🔕':'bellOff','👤':'user','🔄':'refresh','⏰':'clock','🗑':'trash','✕':'x','✖':'x','💾':'save','☰':'menu','➡':'arrowR','⬅':'arrowL','➕':'plus','🔠':'type','➤':'send','🧹':'eraser','🧠':'cpu','⚡':'zap','🔒':'lock','🖼':'image','💡':'bulb','✉':'mail','📧':'mail','💼':'briefcase','📸':'camera','🎵':'music','🏫':'school','🎧':'headphones','📘':'book','📰':'news','👍':'up','👎':'down','😐':'meh'};
+  var MAP={'✅':'check','🔖':'bookmark','🌐':'globe','🌍':'globe','🕌':'mosque','✨':'sparkles','🔊':'volume','🗣':'volume','📋':'copy','🎤':'mic','🎙':'mic','🃏':'cards','📄':'file','📌':'pin','🌦':'cloudrain','🌧':'cloudrain','🌤':'cloudsun','⛅':'cloudsun','☀':'sun','🌙':'moon','🌇':'sunset','💧':'drop','💬':'chat','✏':'pencil','✍':'pencil','📝':'note','🎨':'palette','🔍':'search','🔎':'search','❓':'help','📎':'clip','😕':'alert','⚠':'alert','ℹ':'info','⛔':'ban','↗':'share','📤':'share','🔔':'bell','🔕':'bellOff','👤':'user','🔄':'refresh','⏰':'clock','🗑':'trash','✕':'x','✖':'x','💾':'save','☰':'menu','➡':'arrowR','⬅':'arrowL','➕':'plus','🔠':'type','➤':'send','🧹':'eraser','🧠':'cpu','⚡':'zap','🔒':'lock','🖼':'image','💡':'bulb','✉':'mail','📧':'mail','💼':'briefcase','📸':'camera','🎵':'music','🏫':'school','🎧':'headphones','📘':'book','📰':'news','👍':'up','👎':'down','😐':'meh','🔥':'flame','🏆':'trophy','⚽':'ball','🏀':'hoop','💱':'exchange','📈':'trend','🪙':'coin','☁':'cloud','🌋':'pulse','📅':'calendar','🌫':'wind','⏸':'pause','▶':'play','⏹':'stop','⏳':'hourglass','💭':'thought','💻':'laptop','🔇':'volumeOff','⏩':'fastfwd','🇮🇩':'flag','🇺🇸':'flag','🗞':'news','📚':'book','🌅':'sunset','🐱':'image','🐢':'clock','🐇':'zap'};
   window.__FAHRI_IKON={IC:IC,MAP:MAP};
   var keys=Object.keys(MAP).sort(function(a,b){return b.length-a.length});
   var RE=new RegExp('('+keys.map(function(k){return k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}).join('|')+')\uFE0F?','g');
@@ -3234,7 +3251,7 @@ window.openNgobrol=function(){
   $('f-v-tutup').onclick=tutup;
   ov.addEventListener('click',function(e){ if(e.target===ov) tutup(); });
   var wrapLaju=$('f-v-laju');
-  [['🐢 Lambat',0.85],['Normal',1],['🐇 Cepat',1.25]].forEach(function(x){
+  [['Lambat',0.85],['Normal',1],['Cepat',1.25]].forEach(function(x){
     var b=document.createElement('button'); b.type='button'; b.textContent=x[0];
     function warna(){ b.style.background=Math.abs(laju()-x[1])<0.05?'rgba(168,85,247,.45)':'rgba(255,255,255,.06)'; }
     b.style.cssText='padding:6px 10px;border-radius:99px;border:1px solid rgba(192,132,252,.5);color:inherit;font-size:12px';
@@ -3319,23 +3336,18 @@ window.fetch=function(input,init){
 };
 
 /* ---------- 2) Cek terbaru + mode Selalu cari web ---------- */
-setInterval(function(){
-  Array.prototype.forEach.call(document.querySelectorAll('.bubble.ai'),function(b){
-    if(b.getAttribute('data-cekweb')||b.closest('#welcome')) return;
-    if(!b.querySelector('.tts-btn')) return;
-    var t=(b.textContent||'').trim(); if(t.length<25||/^Ini gambarnya/.test(t)) return;
-    b.setAttribute('data-cekweb','1');
-    var btn=document.createElement('button'); btn.type='button'; btn.textContent='🌐 Cek terbaru';
-    btn.style.cssText='display:inline-block;margin:10px 6px 0 0;padding:6px 11px;border-radius:99px;border:1px solid rgba(192,132,252,.5);background:rgba(255,255,255,.06);color:inherit;font-size:12px;cursor:pointer';
-    btn.onclick=function(){
-      var u=b.previousElementSibling; while(u && !(u.classList&&u.classList.contains('user'))) u=u.previousElementSibling;
-      var q=u?(u.textContent||'').trim():''; if(!q) return;
-      var inp=masukan(), sb=document.getElementById('sendBtn'); if(!inp||!sb) return;
-      window.__f_paksaCariSekali=true; inp.value=q; picuInput(inp); sb.click();
-    };
-    b.appendChild(btn);
-  });
-},1200);
+function toastInfo(m){ try{ var d=document.createElement('div'); d.textContent=m; d.style.cssText='position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:999998;background:rgba(20,8,35,.95);color:#fff;border:1px solid #c084fc;border-radius:14px;padding:10px 14px;font-size:13px;max-width:82%;text-align:center'; document.body.appendChild(d); setTimeout(function(){ d.remove(); },3200); }catch(e){} }
+/* Dipanggil tombol "Cek terbaru" pada baris aksi tiap jawaban: kirim ulang pertanyaan asal dengan pencarian web dipaksa */
+window.__f_cekTerbaru=function(bubble){
+  var u=bubble&&bubble.previousElementSibling; while(u && !(u.classList&&u.classList.contains('user'))) u=u.previousElementSibling;
+  var q=u?(u.textContent||'').trim():'';
+  if(!q){ toastInfo('Pertanyaan asal tidak ditemukan.'); return; }
+  var inp=masukan(), sb=document.getElementById('sendBtn'); if(!inp){ toastInfo('Kolom chat tidak ditemukan.'); return; }
+  toastInfo('Memeriksa informasi terbaru...');
+  window.__f_paksaCariSekali=true; inp.value=q; picuInput(inp);
+  try{ if(typeof send==='function'){ send(); return; } }catch(e){}
+  if(sb) sb.click();
+};
 function labelWeb(){
   var it=document.querySelector('[data-a="web-selalu"]');
   if(it) it.innerHTML='<span>🌐</span>Cari web: '+(ls('f_web_selalu','0')==='1'?'Selalu':'Otomatis');
@@ -3438,6 +3450,102 @@ window.__f_bacaDokumen=function(f){
     barDokumen(nama);
   }).catch(function(){ kabar('Dokumen belum bisa dibaca. Pastikan internet aktif lalu coba lagi.'); });
 };
+})();
+</script>
+
+<script>
+/* === TATA MENU ===
+   Menu dibangun oleh banyak skrip yang saling menyisipkan sehingga urutannya acak (Suara, Privasi, Ukuran teks
+   menumpuk di bawah tombol Tutup). Penata ini mengumpulkan semua item ke satu daftar dengan kelompok berjudul
+   dan urutan tetap. Dijalankan berkala dan idempoten: bila urutan sudah benar, tidak ada yang digeser. */
+(function(){
+if(window.__fahriTataMenu) return; window.__fahriTataMenu=true;
+
+var st=document.createElement('style');
+st.textContent=''
+ +'.f-menu-kanan .f-item[data-umum], .f-menu-kanan .f-item[data-a="suara"], .f-menu-kanan .f-item[data-a="tts-auto"], .f-menu-kanan .f-item[data-a="tts-laju"], .f-menu-kanan .f-item[data-a="web-selalu"]{display:flex !important;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;border:none;box-shadow:none;color:inherit;font-size:15px}'
+ +'.f-menu-kanan [data-umum="catatan"]{font-size:11.5px !important;opacity:.7;padding:8px 6px 4px;line-height:1.5;display:block !important}'
+ +'.f-menu-kanan .f-label2[data-tata]{font-size:11px;letter-spacing:1px;opacity:.55;font-weight:800;padding:14px 4px 4px}';
+document.head.appendChild(st);
+
+function ekor(wadah,n){ return Array.prototype.slice.call(wadah.children,Math.max(0,wadah.children.length-n)); }
+function sama(a,b){ if(a.length!==b.length) return false; for(var i=0;i<a.length;i++){ if(a[i]!==b[i]) return false; } return true; }
+/* Letakkan 'daftar' berurutan di bagian akhir wadah; tidak menyentuh DOM bila sudah benar */
+function susun(wadah,daftar){
+  if(!wadah||!daftar.length) return;
+  if(sama(ekor(wadah,daftar.length),daftar)) return;
+  daftar.forEach(function(e){ wadah.appendChild(e); });
+}
+
+/* ---------- Menu samping (drawer) ---------- */
+var LABEL={};
+function labelEl(teks){
+  if(!LABEL[teks]){ var d=document.createElement('div'); d.className='f-label2'; d.setAttribute('data-tata','label'); d.textContent=teks; LABEL[teks]=d; }
+  return LABEL[teks];
+}
+var GRUP=[
+ ['AKUN',          ['[data-a="profil"]']],
+ ['OBROLAN',       ['[data-a="riwayat"]','[data-a="bookmark"]','[data-a="todo"]']],
+ ['PENGATURAN AI', ['[data-a="web-selalu"]','[data-a="bahasa"]','[data-a="trans"]','[data-a="suara"]','[data-a="tts-auto"]','[data-a="tts-laju"]']],
+ ['TAMPILAN',      ['[data-a="gelap"]','[data-umum="ukuran"]']],
+ ['PENGINGAT',     ['[data-a="sholat-notif"]','[data-a="ingat"]']],
+ ['LAINNYA',       ['[data-a="bagikan"]','[data-a="bantuan"]','[data-a="tentang"]','[data-umum="privasi"]','[data-umum="umpan"]','[data-umum="catatan"]','[data-a="hapus"]']]
+];
+function tataDrawer(){
+  var drawer=document.getElementById('drawer'); if(!drawer) return;
+  var menu=drawer.querySelector('.f-menu-kanan'); if(!menu) return;
+  var urut=[];
+  GRUP.forEach(function(g){
+    var item=g[1].map(function(sel){ return drawer.querySelector(sel); }).filter(Boolean);
+    if(!item.length) return;
+    urut.push(labelEl(g[0])); item.forEach(function(e){ urut.push(e); });
+  });
+  susun(menu,urut);
+}
+
+/* ---------- Bar tombol cepat di atas kolom ketik ---------- */
+var BAR=['f-q-ngobrol','f-q-info','f-q-web','f-q-pdf','f-q-gambar','f-q-edit','f-q-flash','f-q-template','f-q-todo'];
+function tataBar(){
+  var bar=document.getElementById('f-quick-bar'); if(!bar) return;
+  var urut=BAR.map(function(id){ return document.getElementById(id); }).filter(function(e){ return e && e.parentNode===bar; });
+  susun(bar,urut);
+}
+
+function jalan(){ try{ tataDrawer(); }catch(e){} try{ tataBar(); }catch(e){} }
+setInterval(jalan,800);
+document.addEventListener('click',function(e){
+  var b=e.target&&e.target.closest?e.target.closest('#btnMenu,#f-h-menu,[id*="menu"],.menu-btn'):null;
+  if(b){ setTimeout(jalan,200); setTimeout(jalan,900); }
+},true);
+})();
+</script>
+
+<script>
+/* === DIAGNOSA VERSI ===
+   Menampilkan versi tampilan (file index.html di aplikasi) dan versi server (api/chat.js) di bagian bawah menu samping.
+   Bila angkanya tidak sama atau tidak berubah, berarti salah satunya belum diperbarui. */
+(function(){
+if(window.__fahriDiagVersi) return; window.__fahriDiagVersi=true;
+var UI='1.5.0', ENDPOINT='https://fahri-assistant.vercel.app/api/chat', terakhir=0;
+function tulis(teksServer){
+  var el=document.querySelector('#drawer .drawer-ver'); if(!el) return;
+  el.innerHTML='Fahri Assistant v'+UI+' (tampilan)<br>'+teksServer+'<br>buatan FahriAI';
+}
+function cek(){
+  if(Date.now()-terakhir<15000) return; terakhir=Date.now();
+  tulis('Server: memeriksa...');
+  var c=new AbortController(), t=setTimeout(function(){ c.abort(); },6000);
+  fetch(ENDPOINT,{method:'GET',signal:c.signal}).then(function(r){ clearTimeout(t); return r.json(); }).then(function(j){
+    var info='Server: v'+j.versi+' | AI utama: '+(j.gemini?'Gemini'+(j.googleSearch?' + Google Search':''):'Groq (Gemini tidak aktif)');
+    if(j.versi!==UI) info+=' | VERSI BERBEDA';
+    tulis(info);
+  }).catch(function(){ clearTimeout(t); tulis('Server: tidak terjangkau'); });
+}
+document.addEventListener('click',function(e){
+  var b=e.target&&e.target.closest?e.target.closest('#btnMenu,#f-h-menu,[id*="menu"],.menu-btn'):null;
+  if(b) setTimeout(cek,300);
+},true);
+setTimeout(cek,2500);
 })();
 </script>
 
