@@ -36,7 +36,7 @@ const RE_TANPA_CARI = /\b(kode|coding|program|pemrograman|fungsi|error|bug|pytho
 //  2) mencari bila ada petunjuk waktu ("sekarang", "terbaru", "kapan", ...) DAN topiknya sering berubah
 //  3) mencari untuk klaim peristiwa tentang tokoh ("apakah X pensiun?") karena rawan kabar lama/hoaks
 const RE_REALTIME = /\b(berita|news|skor|klasemen|kurs|cuaca|gempa|viral|trending|heboh|ramai|netizen|fyp|gosip|ihsg|saham|bitcoin|btc|ethereum|kripto|crypto|emas|antam|minyak|brent|nasdaq|wall street|dow jones|bbm|bensin|harga(?! diri)|sholat|salat|shalat|imsak|adzan|azan|libur nasional|tanggal merah|cuti bersama|polusi|kualitas udara|aqi|terkini|barusan|baru saja|baru-baru ini)\b/i;
-const RE_RECENCY = /\b(hari ini|sekarang|saat ini|kini|terbaru|kemarin|besok|lusa|minggu ini|bulan ini|tahun ini|malam ini|live|update|akhir-akhir ini|belakangan ini|terakhir|kapan|2026|2027)\b/i;
+const RE_RECENCY = /\b(hari ini|sekarang|saat ini|kini|terbaru|kemarin|besok|lusa|minggu ini|bulan ini|tahun ini|malam ini|live|update|akhir-akhir ini|belakangan ini|terakhir|kapan|dini hari|nanti malam|tadi malam|semalam|pagi ini|siang ini|sore ini|jam berapa|tonight|2026|2027)\b/i;
 const RE_TOPIK = /\b(jadwal|hasil|pertandingan|laga|liga|timnas|bola|transfer|juara|piala|motogp|f1|formula 1|nba|nfl|bwf|bulutangkis|tenis|ufc|mma|rilis|konser|film|artis|selebriti|pemilu|pilkada|pilpres|demo|bencana|banjir|kecelakaan|dolar|usd|euro|peringkat|standings)\b/i;
 const RE_PERISTIWA_KUAT = /\b(pensiun|meninggal|wafat|cerai|menikah|hamil|ditangkap|tersangka|dipecat|mundur|dilantik|hengkang|dikontrak|bergabung|cedera|tewas)\b/i;
 const RE_KLAIM = /\b(apakah|benarkah|betulkah|kabarnya|katanya|isu|hoaks|hoax)\b/i;
@@ -78,13 +78,19 @@ function bersih(t) {
 }
 
 // Mengambil JSON/teks dengan batas waktu; mengembalikan null bila gagal (tidak pernah melempar error)
+// Catatan kegagalan terakhir per sumber. Dulu semua kegagalan ditelan diam-diam sehingga tidak ada yang tahu bila ESPN dll. diblokir.
+const GAGAL = globalThis.__webGagal || (globalThis.__webGagal = []);
+function catatGagal(url, info) {
+  try { GAGAL.push({ jam: new Date().toISOString().slice(11, 19), host: new URL(url).hostname, info: String(info).slice(0, 80) }); if (GAGAL.length > 30) GAGAL.shift(); } catch (e) {}
+}
+export function sumberGagalTerakhir() { return GAGAL.slice(-12); }
 async function ambil(url, ms, opt = {}, jenis = 'json') {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   try {
     const r = await fetch(url, { ...opt, headers: { 'User-Agent': UA, 'Accept': '*/*', ...(opt.headers || {}) }, signal: c.signal });
-    if (!r.ok) return null;
+    if (!r.ok) { catatGagal(url, 'HTTP ' + r.status); return null; }
     return jenis === 'json' ? await r.json() : await r.text();
-  } catch (e) { return null; }
+  } catch (e) { catatGagal(url, (e && e.name === 'AbortError') ? 'timeout' : ((e && e.message) || 'error')); return null; }
   finally { clearTimeout(t); }
 }
 
@@ -164,7 +170,7 @@ async function beritaGoogle(q, segar, hari = 7) {
       const tgl = bersih((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1]);
       if (judul && link) out.push({ title: judul, url: link, snippet: [sumber, tgl ? wib(tgl) + ' (' + umurLabel(Date.parse(tgl)) + ')' : ''].filter(Boolean).join(' • '), _sumber: sumber, _ms: Date.parse(tgl) || 0 });
     }
-    return rapikanBerita(out, segar).slice(0, 6);
+    return rapikanBerita(out, segar).slice(0, 8);
   };
   const jendela = segar ? [...new Set([hari, 30, 365, 0])] : [0];
   const semua = await Promise.all(jendela.map(w => ambilRSS(w ? q + ' when:' + w + 'd' : q)));
@@ -269,7 +275,7 @@ function timOlahraga(t) {
     if (new RegExp('\\b' + pola + '\\b', 'i').test(t) && /\b(nba|basket|skor|jadwal|main|pertandingan|hasil)\b/i.test(t)) tambahTim('basketball/nba', nama, 'https://www.espn.com/nba/scoreboard', 'NBA');
   }
   return [...peta.values()].map(e => ({
-    jalur: e.jalur, nama: e.namas.join(' / ') + ' (' + e.ligaNama + ')', web: e.web, hari: 14,
+    jalur: e.jalur, nama: e.namas.join(' / ') + ' (' + e.ligaNama + ')', web: e.web, hari: 14, tim: e.namas,
     saring: new RegExp(e.namas.map(n => n.replace(/ /g, '\\s')).join('|'), 'i')
   }));
 }
@@ -291,8 +297,19 @@ function ringkasEvent(e) {
 }
 
 async function skorOlahraga(o) {
-  const j = await ambil('https://site.api.espn.com/apis/site/v2/sports/' + o.jalur + '/scoreboard?limit=100&dates=' + ymd(-(o.hari || 3)) + '-' + ymd(o.hari || 3), 6500);
-  const ev = ((j && j.events) || []).filter(e => !o.saring || o.saring.test(normHuruf((e.name || '') + ' ' + (e.shortName || '') + ' ' + (((e.competitions && e.competitions[0] && e.competitions[0].competitors) || []).map(c => (c.team && c.team.displayName) || '').join(' ')))));
+  const hari = o.hari || 3;
+  const saringEv = (e => !o.saring || o.saring.test(normHuruf((e.name || '') + ' ' + (e.shortName || '') + ' ' + (((e.competitions && e.competitions[0] && e.competitions[0].competitors) || []).map(c => (c.team && c.team.displayName) || '').join(' ')))));
+  const urls = [
+    'https://site.api.espn.com/apis/site/v2/sports/' + o.jalur + '/scoreboard?limit=100&dates=' + ymd(-hari) + '-' + ymd(hari),
+    'https://site.api.espn.com/apis/site/v2/sports/' + o.jalur + '/scoreboard?dates=' + ymd(-1) + '-' + ymd(2),
+    'https://site.api.espn.com/apis/site/v2/sports/' + o.jalur + '/scoreboard'
+  ];
+  let ev = [];
+  for (const u of urls) {   // bila bentuk pertama gagal atau kosong, coba yang lebih sederhana
+    const j = await ambil(u, 6500);
+    ev = ((j && j.events) || []).filter(saringEv);
+    if (ev.length) break;
+  }
   if (!ev.length) return [];
   const st = e => (e.status && e.status.type && e.status.type.state) || '';
   const urut = ev.slice().sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -630,8 +647,11 @@ async function perkayaIsi(daftar) {
 // BUKTI dari Wikipedia (Inggris dan Indonesia) lebih dulu, lalu AI hanya boleh menyebut apa yang tertulis di bukti.
 const IGNORE_NAMA = new Set(('apakah apa siapa kapan dimana mana kenapa mengapa bagaimana berapa tentang jelaskan ceritakan tolong dan yang atau dia ia nya itu ini saya kamu anda aku kita mereka pada dari ke dengan untuk dalam ' +
   'sudah belum masih telah akan sedang tahun bulan hari tim klub pindah kembali keluarga benar-benar benarkah betulkah katanya kabarnya isu di berikan buatkan carikan cari tulis tuliskan ringkas rangkum terjemahkan hitung ' +
-  'halo hai terima kasih maaf ya oke lalu terus kalau jadi lagi juga karena oleh bisa mau ingin gimana kok sih dong deh nih tuh').split(' '));
-const PARTIKEL_NAMA = new Set(['ter', 'van', 'de', 'den', 'der', 'dos', 'da', 'di', 'bin', 'al', 'el', 'la', 'le', 'von', 'del', 'du']);
+  'halo hai terima kasih maaf ya oke lalu terus kalau jadi lagi juga karena oleh bisa mau ingin gimana kok sih dong deh nih tuh ' +
+  'jam jadwal hasil skor klasemen harga berita kabar info update daftar ada adakah bisakah boleh haruskah kah pukul waktu tanggal ' +
+  'senin selasa rabu kamis jumat sabtu minggu januari februari maret april mei juni juli agustus september oktober november desember ' +
+  'hari-ini sekarang besok kemarin lusa nanti malam pagi siang sore dini pengganti penerus depan lawan melawan versus vs sebelum sesudah setelah ketika saat').split(' '));
+const PARTIKEL_NAMA = new Set(['ter', 'van', 'de', 'den', 'der', 'dos', 'da', 'bin', 'al', 'el', 'la', 'le', 'von', 'del', 'du']);   // "di" sengaja tidak ada: huruf kecil berarti kata depan
 export function entitasDari(teks) {
   const kata = String(teks || '').split(/[\s,?!.;:()"“”]+/).filter(Boolean);
   const kapital = x => /^[A-ZÀ-ÝŁŚŹŻ]/.test(x);
@@ -711,6 +731,66 @@ async function wikiBukti(entitas, teks) {
   return out.slice(0, 4);
 }
 
+// ===== Jadwal dan hasil tim: TheSportsDB (kunci publik gratis), pelengkap ESPN =====
+async function jadwalTimDb(nama) {
+  const s = await ambil('https://www.thesportsdb.com/api/v1/json/3/searchteams.php?t=' + encodeURIComponent(nama), 5000);
+  const daftar = (s && s.teams) || [];
+  const tim = daftar.find(x => /soccer|football/i.test(x.strSport || '')) || daftar[0];
+  if (!tim || !tim.idTeam) return [];
+  const [n, l] = await Promise.all([
+    ambil('https://www.thesportsdb.com/api/v1/json/3/eventsnext.php?id=' + tim.idTeam, 5000),
+    ambil('https://www.thesportsdb.com/api/v1/json/3/eventslast.php?id=' + tim.idTeam, 5000)
+  ]);
+  const adaJam = e => e.strTime && e.strTime !== '00:00:00';
+  const waktuEv = e => !e.dateEvent ? '' : (adaJam(e) ? wib(e.dateEvent + 'T' + e.strTime + 'Z') : e.dateEvent + ' (jam belum tercatat)');
+  const baris = [];
+  const depan = ((n && n.events) || []).slice(0, 3).map(e => '- ' + (e.strEvent || (e.strHomeTeam + ' vs ' + e.strAwayTeam)) + ' (' + (e.strLeague || '') + ') - ' + waktuEv(e));
+  const lalu = ((l && l.results) || []).slice(0, 3).map(e => '- ' + e.strHomeTeam + ' ' + (e.intHomeScore ?? '?') + ' - ' + (e.intAwayScore ?? '?') + ' ' + e.strAwayTeam + ' (' + (e.strLeague || '') + ', ' + (e.dateEvent || '') + ')');
+  if (depan.length) baris.push('Jadwal berikutnya:\n' + depan.join('\n'));
+  if (lalu.length) baris.push('Hasil terakhir:\n' + lalu.join('\n'));
+  if (!baris.length) return [];
+  return [{ title: (tim.strTeam || nama) + ' - jadwal dan hasil (TheSportsDB)', url: 'https://www.thesportsdb.com/team/' + tim.idTeam, snippet: baris.join('\n') }];
+}
+
+// ===== Berita: Bing News RSS. Berbeda dari Google News, tiap berita membawa RINGKASAN ISI dan tautan langsung ke penerbit =====
+const tagXml = (b, n) => bersih((b.match(new RegExp('<' + n + '[^>]*>([\\s\\S]*?)<\\/' + n + '>')) || [])[1]);
+async function beritaBing(q) {
+  const xml = await ambil('https://www.bing.com/news/search?q=' + encodeURIComponent(q) + '&format=rss&setmkt=id-ID&setlang=id-ID', 6000, { headers: { 'User-Agent': UA_BROWSER } }, 'text');
+  if (!xml) return [];
+  const out = [];
+  for (const b of (xml.match(/<item>[\s\S]*?<\/item>/g) || []).slice(0, 12)) {
+    const judul = tagXml(b, 'title'), link = tagXml(b, 'link'), desk = tagXml(b, 'description').slice(0, 260), sumber = tagXml(b, 'News:Source'), tgl = tagXml(b, 'pubDate');
+    let url = link;
+    try { const asli = new URL(link).searchParams.get('url'); if (asli) url = asli; } catch (e) {}
+    if (judul && url) out.push({ title: judul, url, baca: true, _sumber: sumber, _ms: Date.parse(tgl) || 0,
+      snippet: [sumber, tgl ? wib(tgl) + ' (' + umurLabel(Date.parse(tgl)) + ')' : '', desk].filter(Boolean).join(' • ') });
+  }
+  return rapikanBerita(out, true).slice(0, 8);
+}
+
+// Uji langsung dari server: apakah tiap sumber data benar-benar bisa dijangkau? (dipakai GET /api/chat?uji=1)
+export async function ujiSumber() {
+  const uji = async (nama, url, hitung) => {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': UA_BROWSER }, signal: AbortSignal.timeout(7000) });
+      const teks = await r.text();
+      let hasil = ''; try { hasil = hitung(teks); } catch (e) { hasil = 'format tidak dikenali'; }
+      return { nama, ok: r.ok, status: r.status, ms: Date.now() - t0, hasil };
+    } catch (e) { return { nama, ok: false, status: 0, ms: Date.now() - t0, hasil: (e && e.name === 'TimeoutError') ? 'timeout' : ((e && e.message) || 'error') }; }
+  };
+  const item = t => (t.match(/<item>/g) || []).length + ' berita';
+  return Promise.all([
+    uji('ESPN', 'https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=' + ymd(-1) + '-' + ymd(2), t => (JSON.parse(t).events || []).length + ' pertandingan'),
+    uji('Google News', 'https://news.google.com/rss/search?q=barcelona&hl=id&gl=ID&ceid=ID:id', item),
+    uji('Bing News', 'https://www.bing.com/news/search?q=barcelona&format=rss&setmkt=id-ID', item),
+    uji('Wikipedia', 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&srsearch=Marc%20Marquez', t => JSON.parse(t).query.search[0].title),
+    uji('TheSportsDB', 'https://www.thesportsdb.com/api/v1/json/3/searchteams.php?t=Barcelona', t => ((JSON.parse(t).teams || [])[0] || {}).strTeam || 'kosong'),
+    uji('Yahoo Finance', 'https://query1.finance.yahoo.com/v8/finance/chart/%5EJKSE?interval=1d&range=5d', t => 'harga ' + JSON.parse(t).chart.result[0].meta.regularMarketPrice),
+    uji('Antara RSS', 'https://www.antaranews.com/rss/terkini.xml', item)
+  ]);
+}
+
 // Label keandalan tiap hasil. Dipakai untuk menyaring sumber lemah dan diteruskan ke AI agar ia tahu mana yang boleh dijadikan fakta.
 const HOST_RESMI = /(\.go\.id|\.gov|\.ac\.id|\.edu|bmkg|who\.int|un\.org|worldbank|imf\.org)$/i;
 function kelasDari(p, h) {
@@ -777,6 +857,11 @@ export async function cariTerkini(teks, opsi = {}) {
   // Prioritas 4: berita (selalu)
   const faktaTerkini = segar || RE_PERISTIWA.test(t) || RE_JABATAN.test(t);
   tambah(4, () => cache('berita:' + q + ':' + faktaTerkini, 120000, () => beritaGoogle(q, faktaTerkini, segar ? 7 : 30)));
+  // Kueri kedua hanya berisi NAMA (orang/klub) agar kabar terbaru tentang mereka tidak terlewat karena kata kerja pada pertanyaan
+  if (entitas.length) tambah(4, () => cache('berita-ent:' + entitas.slice(0, 2).join('|'), 120000, () => beritaGoogle(entitas.slice(0, 2).join(' '), true, 7)));
+  tambah(4, () => cache('bing:' + q, 120000, () => beritaBing(q)));
+  // Jadwal/hasil tim dari sumber kedua, sebagai pelengkap ESPN
+  [...new Set(liga.flatMap(o => o.tim || []))].slice(0, 2).forEach(n => tambah(1, () => cache('tsdb:' + n, 600000, () => jadwalTimDb(n))));
 
   // Prioritas 5-6: pencarian umum dan teknologi
   if (opsi.firecrawlKey) tambah(5, () => firecrawl(t, opsi.firecrawlKey));
@@ -796,7 +881,7 @@ export async function cariTerkini(teks, opsi = {}) {
   if (faktaTerkini) akhir = akhir.filter(h => !h._ms || (Date.now() - h._ms) < 45 * 86400000);
   // Bila ada sumber kuat (data langsung / media tepercaya / referensi), sumber lemah dibuang; bila tidak ada, sisakan paling banyak 2 dan beri label
   const kuat = akhir.filter(h => h.kelas !== 'LAINNYA');
-  akhir = (kuat.some(h => h.kelas !== 'SINYAL TREN') ? kuat : kuat.concat(akhir.filter(h => h.kelas === 'LAINNYA').slice(0, 2))).slice(0, 10);
+  akhir = (kuat.some(h => h.kelas !== 'SINYAL TREN') ? kuat : kuat.concat(akhir.filter(h => h.kelas === 'LAINNYA').slice(0, 2))).slice(0, 12);
   if (!opsi.cepat && (!adaData || RE_VIRAL.test(t))) await perkayaIsi(akhir);
   return akhir;
 }

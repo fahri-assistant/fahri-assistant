@@ -1,7 +1,7 @@
 import { cekKuota } from './kuota.js';
-import { cariTerkini, perluCari, perluBukti, entitasDari } from './_web.js';
+import { cariTerkini, perluCari, perluBukti, entitasDari, sumberGagalTerakhir, ujiSumber } from './_web.js';
 
-const VERSI_SERVER = '1.6.0';
+const VERSI_SERVER = '1.7.0';
 function saklarMati(nama) { return /^(off|0|false)$/i.test((process.env[nama] || '').trim()); }
 // Gemini "siap" bila kunci ada, tidak dimatikan lewat GEMINI_PRIMARY, dan tidak sedang masa istirahat setelah gagal
 // (agar satu gangguan Gemini tidak membuat SETIAP permintaan menunggu sampai timeout sebelum pindah ke cadangan).
@@ -92,13 +92,15 @@ function konteksCari(hasil) {
     '(4) Utamakan DATA LANGSUNG, lalu REFERENSI (Wikipedia), lalu MEDIA TEPERCAYA. LAINNYA tidak boleh menjadi fakta tunggal; SINYAL TREN hanya menunjukkan apa yang ramai dicari. ' +
     '(5) Klaim sensitif (kematian, penangkapan, skandal, kesehatan, bencana, politik) baru dinyatakan fakta bila ada minimal 2 sumber tepercaya atau data langsung; selain itu tulis belum terkonfirmasi. ' +
     '(6) Jangan menyebut sesuatu "terbaru" atau "sedang viral" bila umurnya lebih dari 2 minggu. ' +
-    '(7) Jawab dengan bahasamu sendiri secara ringkas, tanpa menyalin. Tegas untuk bagian yang ada buktinya; singkat dan jujur untuk bagian yang tidak. Hasil:\n' +
+    '(7) Jawab dengan bahasamu sendiri secara ringkas, tanpa menyalin. Tegas untuk bagian yang ada buktinya; singkat dan jujur untuk bagian yang tidak. ' +
+    '(8) JANGAN menyuruh pengguna membaca artikel atau membuka situs. Sampaikan apa yang tertulis di bukti (misalnya bila sebuah judul menyatakan "Barcelona main dini hari nanti", katakan itu) lalu sebut singkat detail apa yang belum tertulis. ' +
+    '(9) Jangan menyimpulkan sesuatu "belum diumumkan" atau "belum resmi" hanya karena pencarianmu tidak menemukannya; itu hanya boleh bila bukti menyatakannya. Bila tidak ada bukti pengumuman, katakan "belum ada pengumuman resmi yang saya temukan" (batas pencarianmu), bukan bahwa hal itu belum terjadi. Hasil:\n' +
     hasil.map((h, i) => (i + 1) + '. [' + (h.kelas || 'LAINNYA') + '] ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
 function judulPendek(t) { t = String(t).replace(/[\[\]]/g, '').trim(); return t.length > 70 ? t.slice(0, 69).trimEnd() + '…' : t; }
 
-const NAMA_HOST = { 'espn.com': 'ESPN', 'wikipedia.org': 'Wikipedia', 'bmkg.go.id': 'BMKG', 'open-meteo.com': 'Open-Meteo', 'exchangerate-api.com': 'ExchangeRate-API', 'coingecko.com': 'CoinGecko', 'finance.yahoo.com': 'Yahoo Finance', 'aladhan.com': 'Aladhan', 'date.nager.at': 'Nager.Date', 'trends.google.co.id': 'Google Trends', 'news.ycombinator.com': 'Hacker News' };
+const NAMA_HOST = { 'espn.com': 'ESPN', 'wikipedia.org': 'Wikipedia', 'bmkg.go.id': 'BMKG', 'open-meteo.com': 'Open-Meteo', 'exchangerate-api.com': 'ExchangeRate-API', 'coingecko.com': 'CoinGecko', 'finance.yahoo.com': 'Yahoo Finance', 'aladhan.com': 'Aladhan', 'date.nager.at': 'Nager.Date', 'trends.google.co.id': 'Google Trends', 'thesportsdb.com': 'TheSportsDB', 'news.ycombinator.com': 'Hacker News' };
 function namaSumber(h) {
   let host = ''; try { host = new URL(h.url).hostname.replace(/^www\./, ''); } catch (e) {}
   for (const k of Object.keys(NAMA_HOST)) if (host === k || host.endsWith('.' + k)) return NAMA_HOST[k];
@@ -124,7 +126,33 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Expose-Headers', 'X-Fahri-Model, X-Fahri-Via, X-Fahri-Ms');
   if (req.method === 'OPTIONS') return res.status(204).end();
 
-  if (req.method === 'GET') return res.status(200).json({ versi: VERSI_SERVER, gemini: geminiSiap(false), googleSearch: geminiSiap(true), model: (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim(), groq: !!(process.env.GROQ_API_KEY || '').trim() });
+  if (req.method === 'GET') {
+    const info = { versi: VERSI_SERVER, gemini: geminiSiap(false), googleSearch: geminiSiap(true), model: (globalThis.__geminiModelAlt || process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim(), groq: !!(process.env.GROQ_API_KEY || '').trim(), geminiTerakhir: globalThis.__geminiInfo || null, sumberGagal: sumberGagalTerakhir() };
+    const minta = (req.query && req.query.uji) || (/[?&]uji=1/.test(String(req.url || '')) ? '1' : '');
+    if (minta) {
+      // Uji langsung dari server: buka alamat /api/chat?uji=1 di browser. Dibatasi sekali per 15 detik karena memanggil Gemini (berbayar).
+      if (Date.now() - (globalThis.__ujiTs || 0) < 15000) { info.uji = 'Tunggu 15 detik sebelum menguji lagi.'; return res.status(200).json(info); }
+      globalThis.__ujiTs = Date.now();
+      const ujiGemini = async (denganSearch) => {
+        const kunci = (process.env.GEMINI_API_KEY || '').trim();
+        if (!kunci) return { ok: false, info: 'GEMINI_API_KEY tidak terbaca di server' };
+        const model = info.model; const t0 = Date.now();
+        try {
+          const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci }, signal: AbortSignal.timeout(25000),
+            body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: denganSearch ? 'Berapa tanggal hari ini menurut hasil pencarian Google? Jawab satu kalimat singkat.' : 'Balas hanya dengan kata OK.' }] }], ...(denganSearch ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: 80 } })
+          });
+          const teks = await r.text(); let j = null; try { j = JSON.parse(teks); } catch (e) {}
+          const cand = j && j.candidates && j.candidates[0];
+          const jawab = ((cand && cand.content && cand.content.parts) || []).map(p => (p && p.text) || '').join('').trim().slice(0, 120);
+          return { ok: r.ok && !!jawab, status: r.status, ms: Date.now() - t0, model, jawaban: jawab, memakaiGoogleSearch: !!(cand && cand.groundingMetadata && (cand.groundingMetadata.webSearchQueries || []).length), pesan: r.ok ? undefined : teks.slice(0, 300) };
+        } catch (e) { return { ok: false, ms: Date.now() - t0, model, info: (e && e.message) || 'error' }; }
+      };
+      const [g1, g2, sumber] = await Promise.all([ujiGemini(false), ujiGemini(true), ujiSumber()]);
+      info.uji = { gemini_biasa: g1, gemini_dengan_google_search: g2, sumber_data: sumber };
+    }
+    return res.status(200).json(info);
+  }
   if (req.method !== 'POST') return res.status(405).json({ reply: 'Method salah' });
   if (terlaluBanyak(req, 'chat', 40, 10 * 60 * 1000)) { res.setHeader('Retry-After', '120'); return res.status(429).json({ reply: 'Terlalu banyak permintaan. Mohon tunggu beberapa menit, lalu coba kembali.' }); }
   const kuotaChat = await cekKuota(req, 'chat');
@@ -442,9 +470,9 @@ isi file
       pakaiSearch = pakaiSearch && geminiSiap(true);
       const sisa = T0 + 46000 - Date.now();
       if (sisa < 7000) return null;
-      const model = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
+      const model = (globalThis.__geminiModelAlt || process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
       const sekarang = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' }) + ' WIB';
-      const tambahSearch = pakaiSearch ? '\n\nGunakan Google Search HANYA untuk fakta yang berubah (kabar terbaru, skor, harga, jabatan, jadwal). Pilih sumber tepercaya (media nasional dan internasional besar, kantor berita, situs resmi pemerintah atau lembaga); abaikan media sosial, forum, blog, dan situs gosip atau clickbait. Untuk fakta yang stabil (sejarah, sains, definisi, konsep) pakai pengetahuanmu sendiri. Klaim sensitif (kematian, penangkapan, skandal, kesehatan, bencana, politik) hanya dinyatakan sebagai fakta bila didukung minimal 2 sumber tepercaya; bila tidak, tulis jelas belum terkonfirmasi. Sintesiskan dengan bahasamu sendiri (jangan menyalin), sebutkan tanggal kejadian, dan bila informasinya sudah lama (lebih dari 2 minggu) katakan itu kejadian lama, bukan yang sedang terjadi sekarang. Untuk fakta spesifik tentang orang, klub, organisasi, atau kejadian nyata (tanggal, tahun, nama anggota keluarga, tim, kontrak, angka) HANYA sebut yang didukung hasil pencarian atau data yang diberikan; bila tidak ditemukan, katakan lugas bahwa datanya tidak ditemukan dan jangan mengisinya dari ingatan. Jawaban sebelumnya di percakapan bisa salah, periksa ulang. Tegas untuk yang terkonfirmasi. Jangan menutup dengan pertanyaan tawaran.' : '';
+      const tambahSearch = pakaiSearch ? '\n\nGunakan Google Search HANYA untuk fakta yang berubah (kabar terbaru, skor, harga, jabatan, jadwal). Pilih sumber tepercaya (media nasional dan internasional besar, kantor berita, situs resmi pemerintah atau lembaga); abaikan media sosial, forum, blog, dan situs gosip atau clickbait. Untuk fakta yang stabil (sejarah, sains, definisi, konsep) pakai pengetahuanmu sendiri. Klaim sensitif (kematian, penangkapan, skandal, kesehatan, bencana, politik) hanya dinyatakan sebagai fakta bila didukung minimal 2 sumber tepercaya; bila tidak, tulis jelas belum terkonfirmasi. Sintesiskan dengan bahasamu sendiri (jangan menyalin), sebutkan tanggal kejadian, dan bila informasinya sudah lama (lebih dari 2 minggu) katakan itu kejadian lama, bukan yang sedang terjadi sekarang. Untuk fakta spesifik tentang orang, klub, organisasi, atau kejadian nyata (tanggal, tahun, nama anggota keluarga, tim, kontrak, angka) HANYA sebut yang didukung hasil pencarian atau data yang diberikan; bila tidak ditemukan, katakan lugas bahwa datanya tidak ditemukan dan jangan mengisinya dari ingatan. Jawaban sebelumnya di percakapan bisa salah, periksa ulang. Tegas untuk yang terkonfirmasi. Jangan menyimpulkan sesuatu belum terjadi hanya karena kamu tidak menemukannya; katakan belum ada pengumuman resmi yang kamu temukan. Jangan menyuruh pengguna membaca artikel. Jangan menutup dengan pertanyaan tawaran.' : '';
       const sys = 'Waktu sekarang: ' + sekarang + '.\n' + barisIdentitas('Google Gemini (' + model + ')') + '\n\n' + cleanMsgs.filter(m => m.role === 'system' && !/^Peringatan: pencarian web tidak menemukan/.test(m.content)).map(m => m.content).join('\n\n') +
         tambahSearch;
       const isi = [];
@@ -469,8 +497,16 @@ isi file
         let r = await kirim(bolehThinking);
         if (r.status === 400 && bolehThinking) { globalThis.__geminiTanpaThinking = true; console.error('GEMINI: pengaturan berpikir ditolak model ini, mengulang tanpa itu'); r = await kirim(false); }
         clearTimeout(tm);
-        if (!r.ok) { console.error('GEMINI gagal ' + r.status + ' - ' + (await r.text()).slice(0, 200).replace(/\s+/g, ' ')); if (r.status !== 400) globalThis.__geminiRusakSampai = Date.now() + 90000; return null; }
-        waktu.gemini = Date.now() - tG; globalThis.__geminiRusakSampai = 0;
+        if (!r.ok) {
+          const pesanG = (await r.text()).slice(0, 200).replace(/\s+/g, ' ');
+          console.error('GEMINI gagal ' + r.status + ' - ' + pesanG);
+          globalThis.__geminiInfo = { ok: false, waktu: new Date().toISOString(), status: r.status, model, pesan: pesanG };
+          // Nama model tidak dikenal: coba sekali dengan alias "gemini-flash-latest" lalu ingat
+          if (r.status === 404 && !globalThis.__geminiModelAlt && model !== 'gemini-flash-latest') { globalThis.__geminiModelAlt = 'gemini-flash-latest'; return await tanyaGemini(pakaiSearch); }
+          if (r.status !== 400) globalThis.__geminiRusakSampai = Date.now() + 90000;
+          return null;
+        }
+        waktu.gemini = Date.now() - tG; globalThis.__geminiRusakSampai = 0; globalThis.__geminiInfo = { ok: true, waktu: new Date().toISOString(), model, ms: waktu.gemini };
         const j = await r.json();
         const cand = j && j.candidates && j.candidates[0];
         const teks = (((cand && cand.content && cand.content.parts) || []).map(p => (p && !p.thought && p.text) || '').join('')).trim();
@@ -486,7 +522,7 @@ isi file
           if (baris.length >= 3) break;
         }
         return { teks, sumber: (baris.length && !saklarMati('TAMPIL_SUMBER')) ? '\n\nSumber: ' + baris.join(', ') : '' };
-      } catch (e) { clearTimeout(tm); globalThis.__geminiRusakSampai = Date.now() + 90000; console.error('GEMINI error: ' + (e && e.message ? e.message : e)); return null; }
+      } catch (e) { clearTimeout(tm); globalThis.__geminiRusakSampai = Date.now() + 90000; globalThis.__geminiInfo = { ok: false, waktu: new Date().toISOString(), model, pesan: String((e && e.message) || e).slice(0, 160) }; console.error('GEMINI error: ' + (e && e.message ? e.message : e)); return null; }
     }
     {
       const g = await tanyaGemini(dicari && !modeFile);
