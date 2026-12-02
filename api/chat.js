@@ -1,7 +1,7 @@
 import { cekKuota } from './kuota.js';
-import { cariTerkini, perluCari } from './_web.js';
+import { cariTerkini, perluCari, perluBukti, entitasDari } from './_web.js';
 
-const VERSI_SERVER = '1.5.0';
+const VERSI_SERVER = '1.6.0';
 function saklarMati(nama) { return /^(off|0|false)$/i.test((process.env[nama] || '').trim()); }
 // Gemini "siap" bila kunci ada, tidak dimatikan lewat GEMINI_PRIMARY, dan tidak sedang masa istirahat setelah gagal
 // (agar satu gangguan Gemini tidak membuat SETIAP permintaan menunggu sampai timeout sebelum pindah ke cadangan).
@@ -22,6 +22,38 @@ function labelModel(url, model) {
   }[model] || model;
   return nama + ' lewat ' + layanan;
 }
+// Pemeriksa jawaban: buang kalimat yang memuat TAHUN atau NAMA yang tidak ada di bukti/pertanyaan. Ini menangkap karangan seperti
+// "pindah pada 3 Juli 2023" atau nama anggota keluarga yang diisi dari ingatan model.
+const PESAN_TOLAK = 'Data yang saya temukan tidak memuat jawaban pasti untuk pertanyaan ini, jadi saya tidak mau menebak. Coba tekan "Cek terbaru" atau periksa sumber resminya.';
+const NAMA_UMUM = new Set('januari februari maret april mei juni juli agustus september oktober november desember senin selasa rabu kamis jumat sabtu minggu ayah ibu saudara istri suami anak keluarga kakak adik pacar jadi namun selain sementara karena menurut hingga sejak setelah sebelum dengan untuk pada dari yang indonesia'.split(' '));
+const normalisasiTeks = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function bersihkanKlaim(text, buktiTeks, cekNama) {
+  const bukti = normalisasiTeks(buktiTeks);
+  const tahunOk = new Set(bukti.match(/\b(?:19|20)\d{2}\b/g) || []);
+  tahunOk.add(String(new Date().getFullYear()));
+  const buktiKata = new Set(bukti.split(/[^a-z0-9]+/).filter(Boolean));
+  let dibuang = 0; const hasil = [];
+  for (const b of String(text).split('\n')) {
+    const simpan = [];
+    for (const k of b.split(/(?<=[.!?])\s+/)) {
+      if (!k.trim()) continue;
+      let salah = (normalisasiTeks(k).match(/\b(?:19|20)\d{2}\b/g) || []).some(y => !tahunOk.has(y));
+      if (!salah && cekNama) {
+        let tak = 0;
+        k.split(/[\s,;:()"“”•*]+/).filter(Boolean).forEach((x, i) => {
+          if (i === 0 || !/^[A-ZÀ-ÝŁŚŹŻ][\p{L}'’-]{3,}$/u.test(x)) return;
+          const n = normalisasiTeks(x).replace(/[^a-z0-9]/g, '');
+          if (n.length < 4 || NAMA_UMUM.has(n) || buktiKata.has(n)) return;
+          tak++;
+        });
+        if (tak >= 2) salah = true;
+      }
+      if (salah) dibuang++; else simpan.push(k);
+    }
+    if (simpan.length) hasil.push(simpan.join(' ')); else if (!b.trim()) hasil.push('');
+  }
+  return { teks: hasil.join('\n').replace(/\n{3,}/g, '\n\n').trim(), dibuang };
+}
 function barisIdentitas(label) {
   return 'Model yang sedang menjalankanmu: ' + label + '. Namamu tetap Fahri Assistant. Bila pengguna menanyakan model atau teknologi di balik layar (misalnya "apakah kamu GPT-4 atau ChatGPT?"), jawab jujur sesuai baris ini dan JANGAN mengaku sebagai GPT-4, ChatGPT, atau produk OpenAI kecuali memang itu yang tertulis di sini. Jangan menebak versi. Katakan bahwa aplikasi ini memakai beberapa model AI sehingga model bisa berganti antarpertanyaan.';
 }
@@ -31,7 +63,7 @@ function denganIdentitas(msgs, label) {
   if (i > -1) salin[i].content += '\n\n' + barisIdentitas(label); else salin.unshift({ role: 'system', content: barisIdentitas(label) });
   return salin;
 }
-const PERINGATAN_TANPA_DATA = 'Pencarian web tidak menemukan kabar terbaru yang tepercaya untuk pertanyaan ini. Jawab dengan pengetahuanmu sendiri dan katakan lugas bahwa kabar terbarunya belum ditemukan (sebutkan batas waktu pengetahuanmu bila perlu). Jangan menebak fakta yang pasti berubah seperti skor, harga, atau jabatan terbaru.';
+const PERINGATAN_TANPA_DATA = 'Pencarian tidak menemukan bukti yang bisa dipakai untuk pertanyaan ini. Untuk fakta spesifik tentang orang, klub, organisasi, atau kejadian nyata (tanggal, tahun, nama, angka, tim, kontrak), JANGAN menjawab dari ingatan: katakan lugas bahwa datanya tidak ditemukan dan sarankan menekan Cek terbaru atau memeriksa sumber resmi. Pengetahuan umum yang stabil tetap boleh dijawab.';
 // Pembatas pemakaian sederhana per alamat IP (tersimpan di memori fungsi; cukup untuk menahan penyalahgunaan ringan)
 const _hits = globalThis.__rl || (globalThis.__rl = new Map());
 function terlaluBanyak(req, nama, maks, jendelaMs) {
@@ -53,22 +85,33 @@ export const config = { maxDuration: 60 };
 
 function konteksCari(hasil) {
   const sekarang = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' }) + ' WIB';
-  return 'Waktu sekarang: ' + sekarang + '.\nBahan tambahan dari web (BUKAN satu-satunya sumber). CARA MEMAKAI: ' +
-    '(1) Kamu tetap menjawab dengan pengetahuan dan penalaranmu sendiri; web hanya untuk fakta yang berubah (skor, tanggal, harga, jabatan, kabar terbaru). Untuk hal yang stabil (sejarah, sains, definisi, konsep) percayai pengetahuanmu bila web berbeda, dan jangan mengubah jawaban yang benar hanya karena satu hasil web yang lemah. ' +
-    '(2) Tiap hasil diberi label keandalan dan umur. Utamakan DATA LANGSUNG, lalu MEDIA TEPERCAYA. Hasil berlabel LAINNYA tidak boleh dijadikan fakta bila tidak didukung sumber lain; SINYAL TREN hanya menunjukkan apa yang ramai dicari, bukan kebenaran. ' +
-    '(3) Klaim sensitif (kematian, penangkapan, skandal, kesehatan, bencana, politik) baru dinyatakan sebagai fakta bila ada minimal 2 sumber tepercaya atau data langsung; bila tidak, tulis jelas "belum terkonfirmasi" dan jangan memperkuatnya. ' +
-    '(4) Perhatikan umur setiap hasil: jangan menyebut sesuatu "terbaru" atau "sedang viral" bila umurnya lebih dari 2 minggu; sebutkan tanggalnya. ' +
-    '(5) Sintesiskan dengan bahasamu sendiri secara ringkas, jangan menyalin mentah judul atau isi. ' +
-    '(6) Bila hasil web tidak relevan atau kurang, jawab dari pengetahuanmu dan katakan lugas bahwa kabar terbarunya belum ditemukan. Jangan menebak lawan, skor, atau tanggal yang tidak tertulis. Jawab langsung dan percaya diri untuk hal yang sudah terkonfirmasi. Hasil:\n' +
+  return 'Waktu sekarang: ' + sekarang + '.\nBUKTI dari web (bahan tambahan, bukan satu-satunya sumber). ATURAN: ' +
+    '(1) Fakta spesifik tentang orang, klub, organisasi, atau kejadian nyata (tanggal, tahun, nama, angka, tim, kontrak, anggota keluarga) HANYA boleh disebut bila tertulis di BUKTI di bawah. Bila tidak tertulis, katakan datanya tidak ditemukan; jangan mengisinya dari ingatan karena ingatanmu sering salah atau usang. ' +
+    '(2) Pastikan halaman atau berita menyangkut orang atau klub yang SAMA dengan yang ditanyakan; abaikan yang tidak cocok. Setiap tanggal di bawah sudah memuat tahunnya, jangan menebak tahun. ' +
+    '(3) Untuk penjelasan, konsep, dan hal yang stabil, pakai pengetahuanmu sendiri; BUKTI untuk fakta yang berubah atau spesifik. ' +
+    '(4) Utamakan DATA LANGSUNG, lalu REFERENSI (Wikipedia), lalu MEDIA TEPERCAYA. LAINNYA tidak boleh menjadi fakta tunggal; SINYAL TREN hanya menunjukkan apa yang ramai dicari. ' +
+    '(5) Klaim sensitif (kematian, penangkapan, skandal, kesehatan, bencana, politik) baru dinyatakan fakta bila ada minimal 2 sumber tepercaya atau data langsung; selain itu tulis belum terkonfirmasi. ' +
+    '(6) Jangan menyebut sesuatu "terbaru" atau "sedang viral" bila umurnya lebih dari 2 minggu. ' +
+    '(7) Jawab dengan bahasamu sendiri secara ringkas, tanpa menyalin. Tegas untuk bagian yang ada buktinya; singkat dan jujur untuk bagian yang tidak. Hasil:\n' +
     hasil.map((h, i) => (i + 1) + '. [' + (h.kelas || 'LAINNYA') + '] ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
 function judulPendek(t) { t = String(t).replace(/[\[\]]/g, '').trim(); return t.length > 70 ? t.slice(0, 69).trimEnd() + '…' : t; }
 
+const NAMA_HOST = { 'espn.com': 'ESPN', 'wikipedia.org': 'Wikipedia', 'bmkg.go.id': 'BMKG', 'open-meteo.com': 'Open-Meteo', 'exchangerate-api.com': 'ExchangeRate-API', 'coingecko.com': 'CoinGecko', 'finance.yahoo.com': 'Yahoo Finance', 'aladhan.com': 'Aladhan', 'date.nager.at': 'Nager.Date', 'trends.google.co.id': 'Google Trends', 'news.ycombinator.com': 'Hacker News' };
+function namaSumber(h) {
+  let host = ''; try { host = new URL(h.url).hostname.replace(/^www\./, ''); } catch (e) {}
+  for (const k of Object.keys(NAMA_HOST)) if (host === k || host.endsWith('.' + k)) return NAMA_HOST[k];
+  const awal = String(h.snippet || '').split(' • ')[0];
+  return String(h._sumber || (/^(Antara|CNN Indonesia)$/.test(awal) ? awal : '') || host).trim().slice(0, 30);
+}
+// Sumber ditampilkan ringkas: satu baris berisi maksimal 3 nama, tanpa tautan. TAMPIL_SUMBER=off menyembunyikannya sama sekali.
 function daftarSumber(hasil) {
+  if (saklarMati('TAMPIL_SUMBER')) return '';
   hasil = (hasil || []).filter(h => h.kelas === 'DATA LANGSUNG' || h.kelas === 'MEDIA TEPERCAYA' || h.kelas === 'REFERENSI');
-  if (!hasil.length) return '';
-  return '\n\nSumber:\n' + hasil.slice(0, 6).map((h, i) => (i + 1) + '. [' + judulPendek(h.title) + '](' + String(h.url).replace(/\)/g, '%29').replace(/\s/g, '%20').replace(/"/g, '%22').replace(/'/g, '%27') + ')').join('\n');
+  const nama = [];
+  for (const h of hasil) { const n = namaSumber(h); if (n && !nama.includes(n)) nama.push(n); if (nama.length >= 3) break; }
+  return nama.length ? '\n\nSumber: ' + nama.join(', ') : '';
 }
 
 export default async function handler(req, res) {
@@ -102,7 +145,7 @@ Aturan WAJIB:
 - Prioritaskan PERTANYAAN TERAKHIR pengguna dan jangan melenceng ke topik lama yang tidak diminta
 - Kamu punya pengetahuan sendiri yang luas. Web hanyalah bahan tambahan untuk fakta yang berubah. Andalkan pengetahuan dan penalaranmu untuk penjelasan, konsep, sejarah, dan hal yang stabil; jangan menelan mentah-mentah isi web, apalagi dari sumber yang tidak jelas
 - DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Bila memang tidak ada datanya, katakan singkat dan lugas (misalnya: 'Data terbarunya belum saya temukan') lalu berikan apa yang tetap bisa dipastikan
-- Jawab langsung dan percaya diri seperti pakar: kalimat pertama berisi jawabannya. DILARANG memakai kalimat ragu seperti 'mungkin', 'sepertinya', 'saya kurang yakin', atau 'sejauh yang saya ketahui' untuk hal yang didukung data
+- Akurasi lebih penting daripada terdengar yakin. Untuk fakta spesifik tentang orang, klub, organisasi, atau kejadian nyata (tanggal, tahun, nama anggota keluarga, tim, kontrak, angka), HANYA sebut yang tertulis di BUKTI web yang diberikan; bila tidak ada, katakan lugas bahwa datanya tidak ditemukan dan jangan mengisi dari ingatan karena ingatanmu sering salah atau usang. Jawab tegas untuk bagian yang pasti dan sebut singkat bagian yang tidak pasti. Jawabanmu sebelumnya di percakapan ini bisa salah: periksa ulang dengan bukti dan koreksi bila bertentangan
 - Kalau user tanya "siapa kamu", jawab kamu Fahri Assistant buatan Fahri. Kalau ditanya model apa yang dipakai (GPT-4, ChatGPT, Gemini, Llama, dll.), patuhi baris "Model yang sedang menjalankanmu" yang ditambahkan di akhir instruksi ini; jangan mengaku GPT-4/ChatGPT/OpenAI bila tidak tertulis di sana
 - Panjang jawaban disesuaikan dengan pertanyaan, selalu seimbang antara ramah dan padat:
   * Sapaan, ucapan terima kasih, atau obrolan ringan: 1-2 kalimat yang hangat dan natural.
@@ -146,7 +189,7 @@ isi file
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map(m => {
         let c = m.content.trim();
-        if (m.role === 'assistant') c = c.replace(/\n+Sumber:\n[\s\S]*$/, '').trim();
+        if (m.role === 'assistant') c = c.replace(/\n+Sumber:[^\n]*(?:\n\d+\.[^\n]*)*\s*$/, '').trim();
         c = c.slice(0, 1800);
         if (m.role === 'assistant' && !c.includes('[[FILE:')) c = c.replace(/<br\s*\/?>/gi, '\n');
         if (m.role === 'assistant' && c.includes('[[FILE:') && !c.includes('[[/FILE]]')) c += '\n[[/FILE]]';
@@ -172,19 +215,27 @@ isi file
     // Pencarian web: hanya untuk pertanyaan yang butuh info terbaru, dan hanya kalau key tersedia
     let hasilCari = [];
     let dicari = false;
+    let butuhBukti = false;
+    let faktaOrang = false;
     let opsiCari = null;
     let modelDipakai = '';
     const tandaiModel = () => { if (modelDipakai) { try { res.setHeader('X-Fahri-Model', modelDipakai.replace(/[^\x20-\x7E]/g, '')); } catch (e) {} } };
     let modeCepat = false;
     const waktu = {};
-    // Pertanyaan lanjutan singkat ("kalau besok?", "klasemennya?") digabung dengan pertanyaan sebelumnya agar pencarian tetap nyambung
+    // Pertanyaan lanjutan singkat ("dia?", "keluarganya?", "kalau besok?") digabung dengan pertanyaan sebelumnya agar pencarian dan bukti tetap nyambung
     let teksCari = String(lastText);
-    if (teksCari.length < 40 && !perluCari(teksCari) && (/\?/.test(teksCari) || /\b(kalau|bagaimana|gimana|lalu|terus|besok|kemarin|lusa|berapa|kapan|siapa|mana|lainnya)\b/i.test(teksCari))) {
+    const RE_RUJUKAN = /\b(dia|ia|dirinya|beliau|mereka|itu|tersebut|tadi)\b|\b\w{3,}nya\b/i;
+    const RE_LANJUT = /\?|^(apakah|bagaimana|gimana|kapan|siapa|berapa|kenapa|mengapa|dimana|di mana|tentang|lalu|terus|kalau|jadi|dan)\b/i;
+    if (teksCari.length < 80 && (RE_RUJUKAN.test(teksCari) || RE_LANJUT.test(teksCari)) && (RE_RUJUKAN.test(teksCari) || !entitasDari(teksCari).length)) {
       const sebelumnya = msgs.slice(0, -1).reverse().find(m => m && m.role === 'user' && typeof m.content === 'string' && m.content.trim());
-      if (sebelumnya && perluCari(sebelumnya.content)) teksCari = sebelumnya.content.trim().slice(0, 150) + ' ' + teksCari;
+      if (sebelumnya && (perluCari(sebelumnya.content) || perluBukti(sebelumnya.content))) teksCari = sebelumnya.content.trim().slice(0, 150) + ' ' + teksCari;
     }
+    const modeMati = body.modeCari === 'mati';
     const paksaCari = body.forceSearch === true && String(lastText).trim().length >= 3;
-    if (paksaCari || (body.modeCari !== 'mati' && perluCari(teksCari))) {
+    const butuhWeb = paksaCari || (!modeMati && perluCari(teksCari));
+    faktaOrang = !modeMati && perluBukti(teksCari);
+    butuhBukti = !butuhWeb && faktaOrang;
+    if (butuhWeb || butuhBukti) {
       dicari = true;
       const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
       let kota = ''; try { kota = decodeURIComponent(String(req.headers['x-vercel-ip-city'] || '')); } catch (e) {}
@@ -195,7 +246,7 @@ isi file
           lokasi = { lat: Number(L.lat), lon: Number(L.lon), nama: String(L.nama || '').replace(/[^\p{L}\p{N} .,'-]/gu, '').slice(0, 40) };
         }
       } catch (e) {}
-      opsiCari = { firecrawlKey, kota, lokasi };
+      opsiCari = { firecrawlKey, kota, lokasi, hanyaBukti: butuhBukti };
       // Gemini sudah mencari di Google sendiri, jadi cukup ambil data langsung yang cepat (skor, kurs, cuaca, dll.) agar jawaban tidak menunggu.
       modeCepat = geminiSiap(true) && !modeFile;
       const tCari = Date.now();
@@ -361,15 +412,24 @@ isi file
       return res.end();
     }
 
-    async function sendText(text) {
+    function periksaJawaban(text) {
+      if (!(dicari || butuhBukti) || modeFile || /\[\[FILE:/.test(text)) return text;
+      const buktiTeks = hasilCari.map(h => h.title + ' ' + h.snippet).join(' ') + ' ' + msgs.filter(m => m && m.role === 'user' && typeof m.content === 'string').map(m => m.content).join(' ');
+      const r = bersihkanKlaim(text, buktiTeks, faktaOrang);
+      if (!r.dibuang) return text;
+      console.log('FAHRI periksa: ' + r.dibuang + ' kalimat dibuang (tahun/nama tidak ada di bukti)');
+      return r.teks ? r.teks + '\n\n(Bagian yang tidak bisa dipastikan dari sumber saya hilangkan.)' : PESAN_TOLAK;
+    }
+    async function sendText(text, lewati) {
       tandaiModel();
+      const isi = lewati ? text : periksaJawaban(text);
       if (isStream) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
-        res.write(`data: ${JSON.stringify({ chunk: text })}\n\n`);
+        res.write(`data: ${JSON.stringify({ chunk: isi })}\n\n`);
         res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
         return res.end();
       }
-      return res.status(200).json({ reply: text + (text.includes('[[FILE:') ? '' : SUMBER) });
+      return res.status(200).json({ reply: isi + ((isi.includes('[[FILE:') || isi === PESAN_TOLAK) ? '' : SUMBER) });
     }
 
     // ===== 0. GEMINI = MODEL UTAMA (GEMINI_API_KEY) =====
@@ -384,7 +444,7 @@ isi file
       if (sisa < 7000) return null;
       const model = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
       const sekarang = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' }) + ' WIB';
-      const tambahSearch = pakaiSearch ? '\n\nGunakan Google Search HANYA untuk fakta yang berubah (kabar terbaru, skor, harga, jabatan, jadwal). Pilih sumber tepercaya (media nasional dan internasional besar, kantor berita, situs resmi pemerintah atau lembaga); abaikan media sosial, forum, blog, dan situs gosip atau clickbait. Untuk fakta yang stabil (sejarah, sains, definisi, konsep) pakai pengetahuanmu sendiri. Klaim sensitif (kematian, penangkapan, skandal, kesehatan, bencana, politik) hanya dinyatakan sebagai fakta bila didukung minimal 2 sumber tepercaya; bila tidak, tulis jelas belum terkonfirmasi. Sintesiskan dengan bahasamu sendiri (jangan menyalin), sebutkan tanggal kejadian, dan bila informasinya sudah lama (lebih dari 2 minggu) katakan itu kejadian lama, bukan yang sedang terjadi sekarang. Jawab langsung dan percaya diri untuk hal yang terkonfirmasi. Jangan menutup dengan pertanyaan tawaran.' : '';
+      const tambahSearch = pakaiSearch ? '\n\nGunakan Google Search HANYA untuk fakta yang berubah (kabar terbaru, skor, harga, jabatan, jadwal). Pilih sumber tepercaya (media nasional dan internasional besar, kantor berita, situs resmi pemerintah atau lembaga); abaikan media sosial, forum, blog, dan situs gosip atau clickbait. Untuk fakta yang stabil (sejarah, sains, definisi, konsep) pakai pengetahuanmu sendiri. Klaim sensitif (kematian, penangkapan, skandal, kesehatan, bencana, politik) hanya dinyatakan sebagai fakta bila didukung minimal 2 sumber tepercaya; bila tidak, tulis jelas belum terkonfirmasi. Sintesiskan dengan bahasamu sendiri (jangan menyalin), sebutkan tanggal kejadian, dan bila informasinya sudah lama (lebih dari 2 minggu) katakan itu kejadian lama, bukan yang sedang terjadi sekarang. Untuk fakta spesifik tentang orang, klub, organisasi, atau kejadian nyata (tanggal, tahun, nama anggota keluarga, tim, kontrak, angka) HANYA sebut yang didukung hasil pencarian atau data yang diberikan; bila tidak ditemukan, katakan lugas bahwa datanya tidak ditemukan dan jangan mengisinya dari ingatan. Jawaban sebelumnya di percakapan bisa salah, periksa ulang. Tegas untuk yang terkonfirmasi. Jangan menutup dengan pertanyaan tawaran.' : '';
       const sys = 'Waktu sekarang: ' + sekarang + '.\n' + barisIdentitas('Google Gemini (' + model + ')') + '\n\n' + cleanMsgs.filter(m => m.role === 'system' && !/^Peringatan: pencarian web tidak menemukan/.test(m.content)).map(m => m.content).join('\n\n') +
         tambahSearch;
       const isi = [];
@@ -422,10 +482,10 @@ isi file
           let judul = String(w.title || '').trim(); if (!judul) { try { judul = new URL(w.uri).hostname; } catch (e) { judul = 'Sumber'; } }
           judul = judulPendek(judul);
           if (lihat.has(judul)) continue; lihat.add(judul);
-          baris.push((baris.length + 1) + '. [' + judul + '](' + w.uri + ')');
-          if (baris.length >= 5) break;
+          baris.push(judul.replace(/^www\./, ''));
+          if (baris.length >= 3) break;
         }
-        return { teks, sumber: baris.length ? '\n\nSumber:\n' + baris.join('\n') : '' };
+        return { teks, sumber: (baris.length && !saklarMati('TAMPIL_SUMBER')) ? '\n\nSumber: ' + baris.join(', ') : '' };
       } catch (e) { clearTimeout(tm); globalThis.__geminiRusakSampai = Date.now() + 90000; console.error('GEMINI error: ' + (e && e.message ? e.message : e)); return null; }
     }
     {
@@ -435,7 +495,7 @@ isi file
         tandaiModel();
         console.log('FAHRI via=gemini' + (dicari && !modeFile ? '+search' : '') + ' ' + JSON.stringify({ ...waktu, total: Date.now() - T0 }));
         res.setHeader('X-Fahri-Via', 'gemini'); res.setHeader('X-Fahri-Ms', String(Date.now() - T0));
-        if (isStream) return await sendText(g.teks);
+        if (isStream) return await sendText(g.teks, true);
         return res.status(200).json({ reply: g.teks + (g.teks.includes('[[FILE:') ? '' : (g.sumber || SUMBER)) });
       }
     }

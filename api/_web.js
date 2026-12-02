@@ -100,7 +100,7 @@ function wib(iso) {
     const tahunIni = new Date(Date.now() + 7 * 3600 * 1000).getUTCFullYear();
     const tahunD = new Date(d.getTime() + 7 * 3600 * 1000).getUTCFullYear();
     const opsi = { timeZone: WIB, weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false };
-    if (tahunD !== tahunIni) opsi.year = 'numeric';   // berita lama harus jelas tahunnya
+    opsi.year = 'numeric';   // tahun SELALU ditulis agar model tidak menebak tahun dari ingatannya sendiri
     return d.toLocaleString('id-ID', opsi).replace(/(\d)\.(\d)/, '$1:$2') + ' WIB';
   } catch (e) { return ''; }
 }
@@ -625,6 +625,92 @@ async function perkayaIsi(daftar) {
   }));
 }
 
+// ===== Bukti untuk pertanyaan fakta tentang orang, klub, atau organisasi nyata =====
+// Model sering mengarang detail spesifik (tanggal transfer, nama keluarga, tim). Untuk pertanyaan seperti itu kita ambil
+// BUKTI dari Wikipedia (Inggris dan Indonesia) lebih dulu, lalu AI hanya boleh menyebut apa yang tertulis di bukti.
+const IGNORE_NAMA = new Set(('apakah apa siapa kapan dimana mana kenapa mengapa bagaimana berapa tentang jelaskan ceritakan tolong dan yang atau dia ia nya itu ini saya kamu anda aku kita mereka pada dari ke dengan untuk dalam ' +
+  'sudah belum masih telah akan sedang tahun bulan hari tim klub pindah kembali keluarga benar-benar benarkah betulkah katanya kabarnya isu di berikan buatkan carikan cari tulis tuliskan ringkas rangkum terjemahkan hitung ' +
+  'halo hai terima kasih maaf ya oke lalu terus kalau jadi lagi juga karena oleh bisa mau ingin gimana kok sih dong deh nih tuh').split(' '));
+const PARTIKEL_NAMA = new Set(['ter', 'van', 'de', 'den', 'der', 'dos', 'da', 'di', 'bin', 'al', 'el', 'la', 'le', 'von', 'del', 'du']);
+export function entitasDari(teks) {
+  const kata = String(teks || '').split(/[\s,?!.;:()"“”]+/).filter(Boolean);
+  const kapital = x => /^[A-ZÀ-ÝŁŚŹŻ]/.test(x);
+  const out = [];
+  for (let i = 0; i < kata.length; i++) {
+    const x = kata[i];
+    if (!kapital(x) || IGNORE_NAMA.has(x.toLowerCase())) continue;
+    let mulai = i;
+    if (i > 0) {   // sertakan partikel atau nama depan huruf kecil tepat sebelumnya ("ter Stegen", "marc Marquez")
+      const p = kata[i - 1], pl = p.toLowerCase();
+      if (PARTIKEL_NAMA.has(pl) || (!kapital(p) && /^[a-zà-ÿ]{3,}$/.test(p) && !IGNORE_NAMA.has(pl))) mulai = i - 1;
+    }
+    let j = i;
+    while (j + 1 < kata.length && kapital(kata[j + 1]) && !IGNORE_NAMA.has(kata[j + 1].toLowerCase())) j++;
+    out.push(kata.slice(mulai, j + 1).join(' '));
+    i = j;
+  }
+  return [...new Set(out)];
+}
+const RE_ATRIBUT = /\b(keluarga|saudara|kakak|adik|orang ?tua|ayah|ibu|istri|suami|menikah|pacar|anak|putra|putri|lahir|umur|usia|klub|tim|pindah|transfer|gabung|bergabung|kontrak|gaji|kembali|dipinjamkan|pinjam|hengkang|pensiun|cedera|karier|karir|debut|prestasi|gelar|juara|trofi|rekor|penghargaan)\b/i;
+export function perluBukti(teks) {
+  const t = String(teks || '');
+  if (RE_TANPA_CARI.test(t)) return false;
+  return entitasDari(t).length > 0 && RE_ATRIBUT.test(t);
+}
+const PETA_ATRIBUT = [
+  [/keluarga|saudara|kakak|adik|orang ?tua|ayah|ibu|istri|suami|menikah|pacar|anak|putra|putri/i, 'family brother sister father mother parents married wife husband partner girlfriend son daughter child personal life keluarga saudara ayah ibu istri suami menikah anak pribadi'],
+  [/lahir|umur|usia/i, 'born birth nationality lahir kelahiran kebangsaan'],
+  [/pindah|transfer|gabung|bergabung|kontrak|klub|tim|kembali|pinjam|dipinjamkan|hengkang|gaji/i, 'joined signed transfer moved contract loan left returned club team season bergabung pindah kontrak dipinjamkan kembali meninggalkan klub musim'],
+  [/juara|gelar|prestasi|penghargaan|rekor|trofi/i, 'champion title won award record trophy juara gelar penghargaan rekor'],
+  [/pensiun|cedera/i, 'retire retirement injury injured surgery pensiun cedera operasi'],
+  [/karier|karir|debut/i, 'career debut karier']
+];
+function kataKunciBukti(teks, entitas) {
+  const k = new Set();
+  for (const [re, daftar] of PETA_ATRIBUT) if (re.test(teks)) daftar.split(' ').forEach(x => k.add(x));
+  const namaLower = new Set(entitas.join(' ').toLowerCase().split(/\s+/));
+  String(teks).toLowerCase().split(/[^a-zà-ÿ0-9]+/).filter(x => x.length >= 4 && !IGNORE_NAMA.has(x) && !namaLower.has(x)).forEach(x => k.add(x));
+  return k;
+}
+function pilihKalimat(isi, kunci, maks) {
+  const kalimat = [];
+  for (const p of isi.split(/\n+/)) {
+    if (/^=+\s.*\s=+$/.test(p.trim()) || p.length < 40) continue;
+    for (const k of p.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/)) if (k.length > 30) kalimat.push(k.trim());
+  }
+  const skor = kalimat.map((k, i) => { const l = k.toLowerCase(); let n = 0; kunci.forEach(x => { if (l.includes(x)) n++; }); return { k, i, n }; });
+  const terpilih = skor.filter(x => x.n >= 1).sort((a, b) => b.n - a.n || a.i - b.i).slice(0, 8).sort((a, b) => a.i - b.i);
+  let out = '';
+  for (const x of terpilih) { if ((out + x.k).length > maks) break; out += (out ? ' ' : '') + x.k; }
+  return out;
+}
+async function wikiBukti(entitas, teks) {
+  const kunci = kataKunciBukti(teks, entitas);
+  const tugas = [];
+  for (const ent of entitas.slice(0, 2)) for (const lang of ['en', 'id']) tugas.push((async () => {
+    const s = await ambil('https://' + lang + '.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&origin=*&srsearch=' + encodeURIComponent(ent), 5000);
+    const judul = s && s.query && s.query.search && s.query.search[0] && s.query.search[0].title;
+    if (!judul) return null;
+    const j = await ambil('https://' + lang + '.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&origin=*&titles=' + encodeURIComponent(judul), 6500);
+    const hal = j && j.query && j.query.pages && Object.values(j.query.pages)[0];
+    const isi = hal && hal.extract;
+    return isi ? { lang, judul, isi: String(isi).slice(0, 150000) } : null;
+  })());
+  const halaman = (await Promise.all(tugas)).filter(Boolean);
+  const lihat = new Set(); const out = [];
+  for (const h of halaman) {
+    const id = h.lang + ':' + h.judul; if (lihat.has(id)) continue; lihat.add(id);
+    const lead = (h.isi.split(/\n+/).find(p => p.trim().length > 40) || '').slice(0, 420);
+    const relevan = pilihKalimat(h.isi, kunci, 1300);
+    out.push({
+      title: 'Wikipedia (' + h.lang + '): ' + h.judul,
+      url: 'https://' + h.lang + '.wikipedia.org/wiki/' + encodeURIComponent(h.judul.replace(/ /g, '_')),
+      snippet: lead + (relevan && !lead.includes(relevan.slice(0, 40)) ? ' | Bagian relevan: ' + relevan : '')
+    });
+  }
+  return out.slice(0, 4);
+}
+
 // Label keandalan tiap hasil. Dipakai untuk menyaring sumber lemah dan diteruskan ke AI agar ia tahu mana yang boleh dijadikan fakta.
 const HOST_RESMI = /(\.go\.id|\.gov|\.ac\.id|\.edu|bmkg|who\.int|un\.org|worldbank|imf\.org)$/i;
 function kelasDari(p, h) {
@@ -645,7 +731,7 @@ export async function cariTerkini(teks, opsi = {}) {
   const q = kueriBersih(t) || t.slice(0, 120);
   const segar = RE_SEGAR.test(t);
   const tugas = [];
-  const tambah = (p, fn) => tugas.push({ p, fn });
+  const tambah = (p, fn, bukti) => tugas.push({ p, fn, bukti: !!bukti });
 
   // Prioritas 1: data langsung yang spesifik
   const liga = [...OLAHRAGA.filter(o => o.re.test(t)).slice(0, 2), ...timOlahraga(t)].slice(0, 5);
@@ -682,7 +768,9 @@ export async function cariTerkini(teks, opsi = {}) {
     const kotaU = kotaSetelah(t, 'polusi|kualitas udara|aqi|udara') || kotaCadangan();
     if (kotaU) tambah(1, () => cache('udara:' + kunciKota(kotaU), 600000, () => udara(kotaU)));
   }
-  if (RE_PROFIL.test(t) && !RE_VIRAL.test(t)) tambah(3, () => cache('wikiringkas:' + q, 3600000, () => wikiRingkas(q)));
+  const entitas = entitasDari(t);
+  if (entitas.length && perluBukti(t)) tambah(3, () => cache('wikibukti:' + t.slice(0, 160), 1800000, () => wikiBukti(entitas, t)), true);
+  else if (RE_PROFIL.test(t) && !RE_VIRAL.test(t)) tambah(3, () => cache('wikiringkas:' + q, 3600000, () => wikiRingkas(q)));
   const adaData = tugas.some(x => x.p === 1);
   if (!adaData || RE_VIRAL.test(t) || /\b(berita|news)\b/i.test(t)) tambah(4, () => cache('rss:' + t.slice(0, 80), 180000, () => rssGabung(t)));
 
@@ -696,7 +784,7 @@ export async function cariTerkini(teks, opsi = {}) {
 
   const selesai = [];
   let timer;
-  const jalan = (opsi.cepat ? tugas.filter(x => x.p === 1) : tugas).map(x => x.fn().then(h => { if (h && h.length) selesai.push({ p: x.p, h }); }).catch(() => {}));
+  const jalan = (opsi.hanyaBukti ? tugas.filter(x => x.bukti) : opsi.cepat ? tugas.filter(x => x.p === 1 || x.bukti) : tugas).map(x => x.fn().then(h => { if (h && h.length) selesai.push({ p: x.p, h }); }).catch(() => {}));
   await Promise.race([Promise.all(jalan), new Promise(r => { timer = setTimeout(r, opsi.cepat ? 3500 : 8500); })]);
   clearTimeout(timer);
 
