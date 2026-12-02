@@ -405,7 +405,7 @@ body[data-theme="premium"] .suggest-card{background:rgba(139,92,246,.35) !import
 <div class="authbar" id="authBar"><div class="status-pill" id="statusPill"><span class="dot" id="statusDot"></span><span id="statusText">Belum login</span></div><div class="login-btns" id="loginBtns"><button class="btn btn-google" id="btnGoogle">G Login Google</button><button class="btn btn-github" id="btnGithub">◉ Login Github</button></div><button class="btn btn-logout" id="btnLog" style="color:#d8b4fe;border-color:#a855f7">Log</button><button class="btn btn-logout hidden" id="btnLogout">Logout</button></div>
 <div id="chat"><div class="twinkle"></div><div class="date-pill" id="datePill">Hari ini</div><div class="welcome" id="welcome"><div class="bubble ai"><div class="ai-row"><div class="mini-logo">F</div><span>Selamat datang. Saya Fahri Assistant, asisten AI buatan FahriAI. Silakan ajukan pertanyaan atau minta saya membuatkan gambar.</span><button class="tts-btn" onclick="speakText(this,this.parentElement.textContent)">🔊</button></div></div><div class="chips"><button class="chip" onclick="quick('Saya ingin mengajukan pertanyaan')"><i>💡</i>Ajukan Pertanyaan</button><button class="chip" onclick="quick('Buat Gambar')"><i>✨</i>Buat Gambar</button><button class="chip" onclick="quick('Bantu saya menyusun email formal')"><i>✉️</i>Menyusun Email Formal</button><button class="chip" onclick="quick('Jelaskan layanan yang tersedia di Fahri Assistant')"><i>ℹ️</i>Layanan Tersedia</button></div></div></div>
 <div class="composer"><input id="input" placeholder="Tanyakan sesuatu kepada Fahri..." autocomplete="off"><button id="sendBtn">➤</button></div>
-<div class="drawer" id="drawer"><div class="drawer-box"><div class="drawer-profile"><b id="drawerName">Pengguna</b><p id="drawerEmail">Belum login</p></div><button class="drawer-item" id="btnClearChat">🧹 Bersihkan Chat</button><button class="drawer-item" id="btnProfile">👤 Profil Pengguna</button><div class="theme-section"><div class="theme-title">🎨 TEMA</div><div class="theme-grid"><button class="theme-btn active" data-theme="original" onclick="setTheme('original')"><i></i>Fahri Original</button><button class="theme-btn" data-theme="midnight" onclick="setTheme('midnight')"><i></i>Midnight</button><button class="theme-btn" data-theme="ivory" onclick="setTheme('ivory')"><i></i>Ivory Clean</button><button class="theme-btn" data-theme="champagne" onclick="setTheme('champagne')"><i></i>Champagne</button><button class="theme-btn" data-theme="elegan" onclick="setTheme('elegan')"><i></i>Elegan</button><button class="theme-btn" data-theme="forest" onclick="setTheme('forest')"><i></i>Forest Calm</button></div></div><button class="drawer-item" id="btnCloseDrawer">✖ Tutup</button><div class="drawer-ver">Fahri Assistant v1.5.0<br>buatan FahriAI</div></div></div>
+<div class="drawer" id="drawer"><div class="drawer-box"><div class="drawer-profile"><b id="drawerName">Pengguna</b><p id="drawerEmail">Belum login</p></div><button class="drawer-item" id="btnClearChat">🧹 Bersihkan Chat</button><button class="drawer-item" id="btnProfile">👤 Profil Pengguna</button><div class="theme-section"><div class="theme-title">🎨 TEMA</div><div class="theme-grid"><button class="theme-btn active" data-theme="original" onclick="setTheme('original')"><i></i>Fahri Original</button><button class="theme-btn" data-theme="midnight" onclick="setTheme('midnight')"><i></i>Midnight</button><button class="theme-btn" data-theme="ivory" onclick="setTheme('ivory')"><i></i>Ivory Clean</button><button class="theme-btn" data-theme="champagne" onclick="setTheme('champagne')"><i></i>Champagne</button><button class="theme-btn" data-theme="elegan" onclick="setTheme('elegan')"><i></i>Elegan</button><button class="theme-btn" data-theme="forest" onclick="setTheme('forest')"><i></i>Forest Calm</button></div></div><button class="drawer-item" id="btnCloseDrawer">✖ Tutup</button><div class="drawer-ver">Fahri Assistant v1.6.0<br>buatan FahriAI</div></div></div>
 <div class="confirm" id="confirmClear"><div class="confirm-box"><div class="c-icon">🧹</div><b>Hapus Semua Chat?</b><p>Semua riwayat chat akan dihapus. Ini tidak bisa dibatalkan.</p><div class="confirm-row"><button class="confirm-btn cancel" id="btnCancelClear">Batal</button><button class="confirm-btn delete" id="btnYesClear">Ya, Hapus</button></div></div></div>
 <div class="profile" id="profilePopup"><div class="profile-box"><div class="profile-avatar" id="profileAvatar">F</div><b id="profileName">Pengguna</b><p class="p-email" id="profileEmail">Belum login</p><div class="profile-row"><span>Login dengan</span><b id="profileProvider" style="font-size:14px">-</b></div><div class="profile-row"><span>Status</span><b id="profileStatus" style="font-size:14px">Belum login</b></div><button class="profile-btn" id="btnCloseProfile">Tutup</button></div></div>
 <div id="logPanel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:18px">Log Chat</b><button id="btnCloseLog" style="background:#a855f7;border:0;color:#fff;padding:8px 14px;border-radius:999px;font-weight:700">Tutup</button></div><div class="log-box" id="logBox">Belum ada log</div><button id="btnClearLog" style="margin-top:12px;background:transparent;border:1px solid #ff6b81;color:#ff6b81;padding:10px;border-radius:999px">Hapus Semua Log</button></div>
@@ -786,7 +786,7 @@ function buildDrawer(){
     if(a==='bahasa'){ var x=prompt('1 = Indonesia\n2 = English\n3 = Jawa'); if(x==='2') alert('English aktif!'); else if(x==='3') alert('Jawa aktif!'); else alert('Indonesia aktif!'); }
     if(a==='bagikan'){ if(navigator.share) navigator.share({title:'Fahri Assistant', url:location.href}); else alert('Copy link: '+location.href); }
     if(a==='bantuan') alert('CARA PAKAI:\n1. Ketik untuk chat\n2. 📎 Kirim foto / PDF untuk dirangkum\n3. 🎤 Ngomong jadi teks\n4. 🃏 Flashcards buat hafalan\n5. 📄 Template Cepat buat surat / caption\n6. ✅ To-Do buat tugas\n7. 🔖 Bookmark jawaban bagus\n8. 🌐 Auto Translate di garis 3');
-    if(a==='tentang') alert('Fahri Assistant v1.5.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.\n\nDibuat untuk umum.');
+    if(a==='tentang') alert('Fahri Assistant v1.6.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.\n\nDibuat untuk umum.');
     if(a==='hapus'){ if(confirm('Yakin hapus SEMUA chat?')){ var ch=window.__f_getChat(); if(ch) ch.innerHTML=''; } }
   });
   if(localStorage.getItem('fahri_light')==='1') document.body.classList.add('f-light');
@@ -1058,7 +1058,7 @@ function cobaIsiDrawer(){
     if(a==='bahasa'){ var x=prompt('1 = Indonesia\n2 = English\n3 = Jawa'); if(x==='2') alert('English aktif!'); else if(x==='3') alert('Jawa aktif!'); else alert('Indonesia aktif!'); }
     if(a==='bagikan'){ if(navigator.share) navigator.share({title:'Fahri Assistant', url:location.href}); else alert('Copy link: '+location.href); }
     if(a==='bantuan') alert('CARA PAKAI:\n1. Ketik untuk chat\n2. 📎 Kirim foto / PDF\n3. 🎤 Ngomong jadi teks\n4. 🃏 Flashcards\n5. 📄 Template Cepat\n6. ✅ To-Do\n7. 🔖 Bookmark');
-    if(a==='tentang') alert('Fahri Assistant v1.5.0\nAsisten AI untuk belajar, kerja, dan sehari-hari.');
+    if(a==='tentang') alert('Fahri Assistant v1.6.0\nAsisten AI untuk belajar, kerja, dan sehari-hari.');
     if(a==='hapus'){ if(confirm('Yakin hapus SEMUA chat?')){ var ch=document.querySelector('#chat'); if(ch) ch.innerHTML=''; } }
   });
   if(localStorage.getItem('fahri_light')==='1') document.body.classList.add('f-light');
@@ -1163,7 +1163,7 @@ document.addEventListener('click', function(e){
   }
   if(a==='tentang'){
     e.preventDefault(); e.stopPropagation();
-    showAppPopup({icon:'ℹ️', title:'Tentang Aplikasi', msg:'Fahri Assistant v1.5.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.', showCancel:false});
+    showAppPopup({icon:'ℹ️', title:'Tentang Aplikasi', msg:'Fahri Assistant v1.6.0\n\nAsisten AI untuk belajar, kerja, dan sehari-hari.\nFlashcards, Baca Dokumen (PDF/DOCX/TXT), Percakapan Suara, Template, To-Do, Cuaca & Jadwal Sholat, Bookmark, Auto Translate.', showCancel:false});
   }
   if(a==='bagikan'){
     e.preventDefault(); e.stopPropagation();
@@ -2970,7 +2970,7 @@ function info(m){ try{ var d=document.createElement('div'); d.textContent=m; d.s
 /*TEST-START*/
 function bersihkanUntukSuara(t){
   t=String(t||'');
-  t=t.replace(/\bSumber:\s*1\.[\s\S]*$/,'');
+  var ms=t.lastIndexOf('Sumber:'); if(ms>-1 && t.length-ms<240) t=t.slice(0,ms);
   t=t.replace(/\[\[FILE:[^\]]*\]\][\s\S]*?\[\[\/FILE\]\]/g,' ');
   t=t.replace(/```[\s\S]*?```/g,' (bagian kode dilewati). ');
   t=t.replace(/!\[[^\]]*\]\([^)]*\)/g,' ');
@@ -3533,7 +3533,7 @@ document.addEventListener('click',function(e){
    Bila angkanya tidak sama atau tidak berubah, berarti salah satunya belum diperbarui. */
 (function(){
 if(window.__fahriDiagVersi) return; window.__fahriDiagVersi=true;
-var UI='1.5.0', ENDPOINT='https://fahri-assistant.vercel.app/api/chat', terakhir=0;
+var UI='1.6.0', ENDPOINT='https://fahri-assistant.vercel.app/api/chat', terakhir=0;
 function tulis(teksServer){
   var el=document.querySelector('#drawer .drawer-ver'); if(!el) return;
   var mt=window.__f_modelTerakhir||''; try{ mt=mt||localStorage.getItem('f_model_terakhir')||''; }catch(e){}
