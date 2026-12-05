@@ -93,6 +93,9 @@ button{cursor:pointer}
 body:has(.drawer.open) .menu-btn::before{box-shadow:none;transform:rotate(45deg)}
 body:has(.drawer.open) .menu-btn::after{content:"";position:absolute;left:12px;top:18px;width:14px;height:1.6px;border-radius:2px;background:currentColor;transform:rotate(-45deg)}
 body:has(.drawer.open) .header.collapsed .menu-btn::after{left:11px;top:17px}
+.mode-btn{position:fixed;top:calc(max(env(safe-area-inset-top,0px),var(--fb-top,0px)) + 9px);right:62px;z-index:9998;height:38px;padding:0 12px;border:0;border-radius:999px;background:var(--kertas3);box-shadow:0 0 0 1px var(--garis2),var(--bayang);color:var(--teks);font:600 12.5px/1 var(--ui);white-space:nowrap}
+.mode-btn.on{background:var(--tinta);color:var(--di-tinta)}
+.header.collapsed .mode-btn{top:calc(max(env(safe-area-inset-top,0px),var(--fb-top,0px)) + 4px);height:36px}
 
 /* ---------- Cuaca & salat (di dalam laci menu) ---------- */
 .authbar{margin:0 4px 12px;border-radius:18px;background:var(--kertas3);box-shadow:0 0 0 1px var(--garis2);overflow:hidden}
@@ -319,7 +322,7 @@ body:not(.f-ready) #f-fitur-fab{visibility:hidden}
 </script>
 <div id="loader"><div class="l-logo">F</div><div class="l-text">Fahri Assistant</div><div class="l-sub">AI cerdas buatan FahriAI</div><div class="l-bar"><i></i></div></div>
 <div class="header" id="header">
-<button class="menu-btn" id="btnMenu" aria-label="Buka menu"></button>
+<button class="menu-btn" id="btnMenu" aria-label="Buka menu"></button><button class="mode-btn" id="btnMode" aria-label="Mode Coding">💬 Chat</button>
 <div class="header-top"><div class="logo">F</div><div><h1>Fahri<br><span>Assistant</span></h1><p class="subtitle">AI cerdas buatan FahriAI</p><div class="online-status"><span class="online-dot"></span><span>Online</span></div></div></div>
 </div>
 <div id="chat"><div class="twinkle"></div><div class="date-pill" id="datePill">Hari ini</div><div class="welcome" id="welcome"><div class="sambut"><p class="greet" id="greetText">Selamat siang,</p><p class="greet2">Ada yang dapat saya bantu?</p></div><div class="bubble ai"><div class="ai-row"><div class="mini-logo">F</div><span>Halo, saya Fahri. Tanyakan apa saja, minta dibuatkan gambar, atau kirim foto soal untuk saya baca.</span><button class="tts-btn" onclick="speakText(this,this.parentElement.textContent)">🔊</button></div></div><div class="chips"><button class="chip" onclick="quick('Saya ingin mengajukan pertanyaan')"><i>💡</i>Ajukan Pertanyaan</button><button class="chip" onclick="quick('Buat Gambar')"><i>✨</i>Buat Gambar</button><button class="chip" onclick="quick('Bantu saya menyusun email formal')"><i>✉️</i>Menyusun Email Formal</button><button class="chip" onclick="quick('Jelaskan layanan yang tersedia di Fahri Assistant')"><i>ℹ️</i>Layanan Tersedia</button></div></div></div>
@@ -335,7 +338,7 @@ const firebaseConfig={apiKey:"AIzaSyC_enCjCWHSq4GTFHABA6kcCgjWeww1hks",authDomai
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth();
 const chatEl=document.getElementById('chat');
-const inputEl=document.getElementById('input');
+const inputEl=''input');
 const headerEl=document.getElementById('header');
 const welcomeEl=document.getElementById('welcome');
 window.addEventListener('load',()=>{setTimeout(()=>{document.getElementById('loader').classList.add('hide')},900)});
@@ -424,7 +427,7 @@ window.__f_failBubble = function(b,msg){
 };
 window.__f_askAI = async function(loading2){
   try{
-      var r = await fetch('https://fahri-assistant.vercel.app/api/chat',{method:'POST',headers:window.__f_authHeaders(),body:JSON.stringify({messages:history.filter(function(m){ return m && !m.edit && typeof m.content==='string' && !/header\s*\{|\.bubble\.(ai|user)\s*\{|Image refused/i.test(m.content); }).slice(-6).map(function(m){ return {role:m.role, content:m.content.slice(0,1800)}; }), image: window.__f_pendingImg || undefined})});
+      var r = await fetch('https://fahri-assistant.vercel.app/api/chat',{method:'POST',headers:window.__f_authHeaders(),body:JSON.stringify({messages:history.filter(function(m){ return m && !m.edit && typeof m.content==='string' && !/header\s*\{|\.bubble\.(ai|user)\s*\{|Image refused/i.test(m.content); }).slice(-6).map(function(m){ return {role:m.role, content:m.content.slice(0,1800)}; }), image: window.__f_pendingImg || undefined, mode: (function(){ try{ return localStorage.getItem('fahri_mode')||'chat'; }catch(e){ return 'chat'; } })()})});
       var d = await r.json(); var reply = bersihTag(d.reply || 'Maaf, coba lagi ya.'); if(r.ok){ window.__f_pendingImg=null; window.__f_pendingThumb=null; }
       var P = window.FahriFile ? window.FahriFile.parse(reply) : {teks:reply,files:[]}; var shown = P.teks || (P.files.length ? 'Siap, ini filenya:' : reply);
       var html = renderMarkdown(shown);
@@ -461,6 +464,7 @@ function openLog(){try{var logs=JSON.parse(localStorage.getItem('fahri_log')||'[
 document.getElementById('btnLog').onclick=openLog;
 document.getElementById('btnCloseLog').onclick=function(){document.getElementById('logPanel').classList.remove('open')};
 document.getElementById('btnClearLog').onclick=function(){localStorage.removeItem('fahri_log');document.getElementById('logBox').textContent='Log sudah dihapus'};
+(function(){ function refreshModeBtn(){ try{ var m=localStorage.getItem('fahri_mode')||'chat'; var b=document.getElementById('btnMode'); if(!b) return; b.textContent = m==='coding' ? '💻 Coding' : '💬 Chat'; b.classList.toggle('on', m==='coding'); }catch(e){} } refreshModeBtn(); var b=document.getElementById('btnMode'); if(b) b.onclick=function(e){ e.stopPropagation(); try{ var cur=localStorage.getItem('fahri_mode')||'chat'; localStorage.setItem('fahri_mode', cur==='coding'?'chat':'coding'); }catch(e){} refreshModeBtn(); }; })();
 document.getElementById('btnMenu').onclick=function(e){e.stopPropagation();document.getElementById('drawer').classList.add('open');try{var u=auth.currentUser;document.getElementById('drawerName').textContent=u?(u.displayName||'Pengguna'):'Pengguna';document.getElementById('drawerEmail').textContent=u?(u.email||'Login dengan Google / Github'):'Belum login';}catch(e){}};
 document.getElementById('drawer').onclick=function(e){if(e.target.id==='drawer')document.getElementById('drawer').classList.remove('open')};
 document.getElementById('btnCloseDrawer').onclick=function(){document.getElementById('drawer').classList.remove('open')};
@@ -696,7 +700,7 @@ function buildWidget(){
   var w=document.createElement('div'); w.id='f-top-widget';
   w.innerHTML='<div class="f-w" id="f-cuaca">🌦️ Memuat cuaca Tahuna...</div><div class="f-w" id="f-sholat">🕌 Memuat jadwal sholat...</div>';
   chat.parentNode.insertBefore(w,chat);
-  fetch('https://api.open-meteo.com/v1/forecast?latitude=3.6&longitude=125.48&current=temperature_2m,weather_code&timezone=Asia%2FMakassar').then(function(r){return r.json();}).then(function(d){ var temp=Math.round(d.current.temperature_2m); var kode=d.current.weather_code; var desc=kode===0?'Cerah ☀️':kode<4?'Berawan ⛅':kode<60?'Hujan Ringan 🌧️':'Hujan 🌧️'; document.getElementById('f-cuaca').innerHTML='🌦️ <b>Tahuna</b><br>'+temp+'°C • '+desc; }).catch(function(){ document.getElementById('f-cuaca').innerHTML='🌦️ <b>Tahuna</b><br>Cek cuaca di luar app'; });
+  fetch('https://api.open-meteo.com/v1/forecast?latitude=3.6&longitude=125.48&current=temperature_2m,weather_code&timezone=Asia%2FMakassar').then(function(r){return r.json();}).then(function(d){ var temp=Math.round(d.current.temperature_2m); var kode=d.current.weather_code; var desc=kode===0?'Cerah ☀️':kode<4?'Berawan ⛅':kode<60?'Hujan Ringan 🌧️':'Hujan 🌧️'; document.getElementById('f-cuaca').innerHTML='??️ <b>Tahuna</b><br>'+temp+'°C • '+desc; }).catch(function(){ document.getElementById('f-cuaca').innerHTML='🌦️ <b>Tahuna</b><br>Cek cuaca di luar app'; });
   var today=new Date(); var dd=String(today.getDate()).padStart(2,'0'); var mm=String(today.getMonth()+1).padStart(2,'0'); var yy=today.getFullYear();
   fetch('https://api.aladhan.com/v1/timingsByCity/'+dd+'-'+mm+'-'+yy+'?city=Tahuna&country=Indonesia&method=20').then(function(r){return r.json();}).then(function(d){ var t=d.data.timings; document.getElementById('f-sholat').innerHTML='🕌 <b>Sholat Hari Ini</b><br>Subuh '+t.Fajr.slice(0,5)+' • Dzuhur '+t.Dhuhr.slice(0,5)+' • Ashar '+t.Asr.slice(0,5)+' • Maghrib '+t.Maghrib.slice(0,5)+' • Isya '+t.Isha.slice(0,5); }).catch(function(){ document.getElementById('f-sholat').innerHTML='🕌 <b>Sholat</b><br>Subuh 04:50 • Dzuhur 11:50 • Ashar 15:10 • Maghrib 18:00 • Isya 19:10'; });
 }
@@ -1137,7 +1141,7 @@ function openBuatGambar(){
       fsb.style.cssText='width:100%;padding:11px;border-radius:99px;border:none;background:var(--tinta);color:var(--di-tinta);font-weight:800;margin-top:8px';
       fsb.onclick=function(){ window.__f_simpanGambar(url,'fahri-gambar'); };
       document.getElementById('f-img-hasil').appendChild(fsb);
-      document.getElementById('f-img-kirim').onclick=function(){ var chat=getChat(); if(chat){ var d=document.createElement('div'); d.style.cssText='margin:10px 0'; d.innerHTML='<img src="'+url+'" style="max-width:280px;border-radius:14px"><div style="font-size:12px;opacity:.7">🎨 Gambar AI: '+p.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</div>'; var _gi=d.querySelector('img'); if(_gi){ _gi.style.cursor='pointer'; _gi.onclick=function(){ window.__f_bukaGambar(url,'fahri-gambar'); }; } chat.appendChild(d); chat.scrollTop=chat.scrollHeight; } ov.remove(); };
+      document.getElementById('f-img-kirim').onclick=function(){ var chat=getChat(); if(chat){ var d=document.createElement('div'); d.style.cssText='margin:10px 0'; d.innerHTML='<img src="'+url+'" style="max-width:280px;border-radius:14px"><div style="font-size:12px;opacity:.7">?? Gambar AI: '+p.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</div>'; var _gi=d.querySelector('img'); if(_gi){ _gi.style.cursor='pointer'; _gi.onclick=function(){ window.__f_bukaGambar(url,'fahri-gambar'); }; } chat.appendChild(d); chat.scrollTop=chat.scrollHeight; } ov.remove(); };
     };
     img.onerror=function(){ document.getElementById('f-img-hasil').innerHTML='<p style="font-size:12px;color:var(--bahaya)">Gagal bikin gambar, coba lagi / cek internet.</p>'; };
     img.src=url;
