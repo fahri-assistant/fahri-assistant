@@ -338,7 +338,7 @@ const firebaseConfig={apiKey:"AIzaSyC_enCjCWHSq4GTFHABA6kcCgjWeww1hks",authDomai
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth();
 const chatEl=document.getElementById('chat');
-const inputEl=''input');
+const inputEl=document.getElementById('input');
 const headerEl=document.getElementById('header');
 const welcomeEl=document.getElementById('welcome');
 window.addEventListener('load',()=>{setTimeout(()=>{document.getElementById('loader').classList.add('hide')},900)});
@@ -427,13 +427,14 @@ window.__f_failBubble = function(b,msg){
 };
 window.__f_askAI = async function(loading2){
   try{
-      var r = await fetch('https://fahri-assistant.vercel.app/api/chat',{method:'POST',headers:window.__f_authHeaders(),body:JSON.stringify({messages:history.filter(function(m){ return m && !m.edit && typeof m.content==='string' && !/header\s*\{|\.bubble\.(ai|user)\s*\{|Image refused/i.test(m.content); }).slice(-6).map(function(m){ return {role:m.role, content:m.content.slice(0,1800)}; }), image: window.__f_pendingImg || undefined, mode: (function(){ try{ return localStorage.getItem('fahri_mode')||'chat'; }catch(e){ return 'chat'; } })()})});
-      var d = await r.json(); var reply = bersihTag(d.reply || 'Maaf, coba lagi ya.'); if(r.ok){ window.__f_pendingImg=null; window.__f_pendingThumb=null; }
+      var r = await fetch('https://fahri-assistant.vercel.app/api/chat',{method:'POST',headers:window.__f_authHeaders(),body:JSON.stringify({messages:history.filter(function(m){ return m && !m.edit && typeof m.content==='string' && !/header\s*\{|\.bubble\.(ai|user)\s*\{|Image refused/i.test(m.content); }).slice(-6).map(function(m){ return {role:m.role, content:m.content.slice(0,1800)}; }), image: window.__f_pendingImg || undefined, mode: (function(){ try{ return localStorage.getItem('fahri_mode')||'chat'; }catch(e){ return 'chat'; } })(), coding: (function(){ try{ return localStorage.getItem('fahri_coding')==='1'; }catch(e){ return false; } })()})});
+      var d = await r.json(); var _fx=null; try{ if(window.__f_perbaikiFile) _fx=window.__f_perbaikiFile(String(d.reply||'')); }catch(e){} var reply = bersihTag(_fx ? _fx.teks : (d.reply || 'Maaf, coba lagi ya.')); if(r.ok){ window.__f_pendingImg=null; window.__f_pendingThumb=null; }
       var P = window.FahriFile ? window.FahriFile.parse(reply) : {teks:reply,files:[]}; var shown = P.teks || (P.files.length ? 'Siap, ini filenya:' : reply);
       var html = renderMarkdown(shown);
       var TI=window.__f_typeInto, AC=window.__f_addCopyBtn, AS=window.__f_addSuggest;
       var doneFn=function(){
         if(P.files.length) window.FahriFile.tambahKartu(loading2, P.files);
+        try{ if(_fx && _fx.kartu) _fx.kartu(loading2); }catch(e){}
         var b=document.createElement('button'); b.className='tts-btn'; b.textContent='🔊';
         b.onclick=function(){ speakText(b,shown) }; loading2.appendChild(b);
         if(AC) AC(loading2, function(){ return shown; });
@@ -785,10 +786,10 @@ function buildModeBar(){
 function startVoice(){ var Rec=window.SpeechRecognition||window.webkitSpeechRecognition; var inp=getInp(); if(!Rec) return alert('Voice belum support, coba Chrome Android.'); if(!inp) return; var r=new Rec(); r.lang='id-ID'; r.onresult=function(e){ inp.value=e.results[0][0].transcript; inp.focus(); }; r.start(); alert('🎤 Ngomong sekarang...'); }
 function buildChat(){
   if(document.getElementById('f-file')) return; var inp=getInp(); if(!inp) return;
-  var file=document.createElement('input'); file.type='file'; file.id='f-file'; file.accept='image/*,.pdf,.doc,.docx,.txt,.md,.csv'; file.style.display='none'; document.body.appendChild(file);
+  var file=document.createElement('input'); file.type='file'; file.id='f-file'; file.accept='*/*'; file.style.display='none'; document.body.appendChild(file);
   file.onchange=function(){
     var f=file.files[0]; if(!f) return;
-    var isPdf=/\.(pdf|docx?|txt|md|csv)$/i.test(f.name)||f.type.includes('pdf')||f.type.includes('document')||f.type.includes('text');
+    var isPdf=!(/^image\//i.test(f.type)||/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif)$/i.test(f.name));
     if(isPdf){ if(window.__f_bacaDokumen) window.__f_bacaDokumen(f); else addBubble('Pembaca dokumen belum siap, coba lagi sebentar.','ai'); return; }
     var r=new FileReader();
     r.onload=function(){
@@ -3033,6 +3034,229 @@ document.addEventListener('click',function(e){
   if(b) setTimeout(cek,300);
 },true);
 setTimeout(cek,2500);
+})();
+</script>
+
+<script>
+/* === TOMBOL MODE CHAT / CODING ===
+   Memakai kunci 'fahri_coding' (terpisah dari 'fahri_mode' milik mode belajar/cepat). */
+(function(){
+function refreshModeBtn(){ try{ var on=localStorage.getItem('fahri_coding')==='1'; var b=document.getElementById('btnMode'); if(!b) return; b.textContent = on ? '💻 Coding' : '💬 Chat'; b.classList.toggle('on', on); }catch(e){} }
+refreshModeBtn();
+var b=document.getElementById('btnMode');
+if(b) b.onclick=function(e){ e.stopPropagation(); try{ var on=localStorage.getItem('fahri_coding')==='1'; localStorage.setItem('fahri_coding', on?'0':'1'); }catch(err){} refreshModeBtn(); };
+})();
+</script>
+
+<script>
+/* === KIRIM FILE KE AI ===
+   Membaca berkas apa pun yang bisa dibaca (kode, teks, PDF, DOCX, XLSX, PPTX, dst.) menjadi teks,
+   mengirimnya ke AI lewat window.__f_dokumen (diteruskan ke /api/chat), lalu menerapkan blok perubahan
+   SEARCH/REPLACE dari AI ke berkas ASLI di perangkat pengguna. Hasilnya bisa diunduh. */
+(function(){
+if(window.__fahriFileAI) return; window.__fahriFileAI=true;
+
+var BATAS=36000;             // karakter yang dikirim ke AI dalam satu kali jalan
+var MAKS_BYTE=15*1024*1024;  // ukuran berkas maksimal
+var CDN={
+  pdf:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+  pdfw:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+  mammoth:'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js',
+  xlsx:'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+  jszip:'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
+};
+var BINER=/\.(zip|rar|7z|gz|tar|exe|dll|so|apk|ipa|dmg|iso|bin|mp3|wav|ogg|m4a|mp4|mov|avi|mkv|webm|ttf|otf|woff2?|psd|ai|sketch|fig|db|sqlite|class|jar|pyc)$/i;
+
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function ekstensi(n){ var m=/\.([^.\/\\]+)$/.exec(n||''); return m?m[1].toLowerCase():''; }
+function muat(src){ return new Promise(function(ok,gagal){ var s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=function(){ gagal({pesan:'Pembaca untuk format ini gagal dimuat. Pastikan internet aktif lalu coba lagi.'}); }; document.head.appendChild(s); }); }
+function bacaBuf(f){ return new Promise(function(ok,gagal){ var r=new FileReader(); r.onload=function(){ ok(r.result); }; r.onerror=function(){ gagal({pesan:'Berkas tidak bisa dibaca dari perangkat.'}); }; r.readAsArrayBuffer(f); }); }
+
+/* ---------- Pembaca per format ---------- */
+function jadiTeks(buf){
+  var u=new Uint8Array(buf), n=Math.min(u.length,8000), i;
+  if(u.length>=2 && ((u[0]===255&&u[1]===254)||(u[0]===254&&u[1]===255))) return new TextDecoder(u[0]===255?'utf-16le':'utf-16be').decode(u);
+  for(i=0;i<n;i++) if(u[i]===0) return null;
+  var t=new TextDecoder('utf-8').decode(u);
+  var rusak=(t.slice(0,8000).match(/\uFFFD/g)||[]).length;
+  if(rusak>Math.max(8,Math.min(t.length,8000)*0.02)) return null;
+  return t.charCodeAt(0)===0xFEFF ? t.slice(1) : t;
+}
+function ekstrakPDF(buf){
+  return (window.pdfjsLib?Promise.resolve():muat(CDN.pdf)).then(function(){
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=CDN.pdfw;
+    return window.pdfjsLib.getDocument({data:buf}).promise;
+  }).then(function(pdf){
+    var n=Math.min(pdf.numPages,80), teks='', p=Promise.resolve();
+    function hal(i){ p=p.then(function(){ return pdf.getPage(i).then(function(pg){ return pg.getTextContent(); }).then(function(tc){ teks+='[Halaman '+i+']\n'+tc.items.map(function(x){ return x.str; }).join(' ')+'\n\n'; }); }); }
+    for(var i=1;i<=n;i++) hal(i);
+    return p.then(function(){ return teks+(pdf.numPages>n?'\n[Hanya '+n+' halaman pertama yang dibaca dari '+pdf.numPages+']':''); });
+  });
+}
+function ekstrakDOCX(buf){
+  return (window.mammoth?Promise.resolve():muat(CDN.mammoth)).then(function(){ return window.mammoth.extractRawText({arrayBuffer:buf}); }).then(function(r){ return r.value||''; });
+}
+function ekstrakXLSX(buf){
+  return (window.XLSX?Promise.resolve():muat(CDN.xlsx)).then(function(){
+    var wb=window.XLSX.read(buf,{type:'array'});
+    return wb.SheetNames.map(function(nm){ return '### Lembar: '+nm+'\n'+window.XLSX.utils.sheet_to_csv(wb.Sheets[nm]); }).join('\n\n');
+  });
+}
+function ekstrakPPTX(buf){
+  return (window.JSZip?Promise.resolve():muat(CDN.jszip)).then(function(){ return window.JSZip.loadAsync(buf); }).then(function(zip){
+    var nama=Object.keys(zip.files).filter(function(k){ return /^ppt\/slides\/slide\d+\.xml$/.test(k); })
+      .sort(function(a,b){ return parseInt(a.match(/\d+/)[0],10)-parseInt(b.match(/\d+/)[0],10); });
+    return Promise.all(nama.map(function(k){ return zip.files[k].async('string'); })).then(function(xml){
+      return xml.map(function(x,i){
+        var t=(x.match(/<a:t[^>]*>[\s\S]*?<\/a:t>/g)||[]).map(function(s){ return s.replace(/<[^>]+>/g,''); }).join(' ')
+          .replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+        return '[Slide '+(i+1)+']\n'+t;
+      }).join('\n\n');
+    });
+  });
+}
+function baca(f){
+  var nama=f.name||'berkas', e=ekstensi(nama);
+  if(e==='doc'||e==='ppt') return Promise.reject({pesan:'Format lama .'+e+' belum bisa dibaca. Simpan dulu sebagai .'+e+'x dari Word/PowerPoint, lalu kirim ulang.'});
+  if(e==='pdf'||f.type==='application/pdf') return bacaBuf(f).then(ekstrakPDF).then(function(t){ return {teks:t,asal:'PDF',edit:false}; });
+  if(e==='docx') return bacaBuf(f).then(ekstrakDOCX).then(function(t){ return {teks:t,asal:'DOCX',edit:false}; });
+  if(/^(xlsx|xlsm|xls|ods)$/.test(e)) return bacaBuf(f).then(ekstrakXLSX).then(function(t){ return {teks:t,asal:'Excel',edit:false}; });
+  if(e==='pptx') return bacaBuf(f).then(ekstrakPPTX).then(function(t){ return {teks:t,asal:'PPTX',edit:false}; });
+  if(BINER.test(nama)) return Promise.reject({pesan:'Format .'+e+' bukan berkas teks, jadi belum bisa dibaca AI. Yang bisa: kode dan teks apa pun (js, py, html, json, csv, dll.), PDF, DOCX, XLSX, PPTX, serta foto lewat 📎.'});
+  return bacaBuf(f).then(function(buf){
+    var t=jadiTeks(buf);
+    if(t===null) throw {pesan:'Berkas ini tampaknya biner (bukan teks), jadi belum bisa dibaca AI. Yang bisa: kode dan teks apa pun, PDF, DOCX, XLSX, PPTX, serta foto lewat 📎.'};
+    return {teks:t,asal:null,edit:true};
+  });
+}
+
+/* ---------- Membagi berkas besar ---------- */
+function bagi(t){
+  if(t.length<=BATAS) return [t];
+  var baris=t.split('\n'), out=[], cur=[], len=0, i, L;
+  for(i=0;i<baris.length;i++){
+    L=baris[i].length+1;
+    if(L>BATAS){ // satu baris sangat panjang (mis. file minify)
+      if(cur.length){ out.push(cur.join('\n')); cur=[]; len=0; }
+      for(var k=0;k<baris[i].length;k+=BATAS) out.push(baris[i].slice(k,k+BATAS));
+      continue;
+    }
+    if(len+L>BATAS && cur.length){ out.push(cur.join('\n')); cur=[]; len=0; }
+    cur.push(baris[i]); len+=L;
+  }
+  if(cur.length) out.push(cur.join('\n'));
+  return out;
+}
+function susun(){
+  var d=window.__f_dokumen; if(!d||!d.asli) return; var a=d.asli, n=a.bagian.length, i=a.idx, cat=[];
+  if(!a.edit) cat.push('Format asli '+a.asal+' hanya bisa dibaca; jangan beri blok perubahan');
+  if(n>1){
+    var awal=0, j; for(j=0;j<i;j++) awal+=a.bagian[j].split('\n').length;
+    cat.push('Bagian '+(i+1)+' dari '+n+' (sekitar baris '+(awal+1)+'-'+(awal+a.bagian[i].split('\n').length)+'); hanya bagian ini yang dikirim, bagian lain belum diperiksa');
+  }
+  d.teks=(cat.length?'[CATATAN: '+cat.join('. ')+']\n':'')+a.bagian[i];
+}
+
+/* ---------- Bar tombol di atas kolom ketik ---------- */
+function kolom(){ return document.getElementById('input')||document.querySelector('input[placeholder*="Tanya"],textarea[placeholder*="Tanya"]'); }
+function isiKolom(teks){ var k=kolom(); if(!k) return; k.value=teks; try{ k.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} k.focus(); }
+var GAYA='padding:7px 11px;border-radius:99px;border:1px solid var(--garis);background:transparent;color:inherit;font-size:12px;cursor:pointer;white-space:nowrap';
+function bar(){
+  var lama=document.getElementById('f-dok-bar'); if(lama) lama.remove();
+  var d=window.__f_dokumen; if(!d||!d.asli) return; var a=d.asli;
+  var inp=kolom(); if(!inp||!inp.parentElement||!inp.parentElement.parentNode) return;
+  var b=document.createElement('div'); b.id='f-dok-bar'; b.className='f-vision-bar';
+  function tombol(label,fn,extra){ var x=document.createElement('button'); x.type='button'; x.textContent=label; x.style.cssText=GAYA+(extra||''); x.onclick=fn; b.appendChild(x); return x; }
+  var judul=document.createElement('span'); judul.textContent='📄 '+(a.nama.length>22?a.nama.slice(0,21)+'…':a.nama); judul.style.cssText='font-size:12px;font-weight:700;align-self:center;margin-right:4px'; b.appendChild(judul);
+  if(a.edit) tombol('🐞 Cek & perbaiki error',function(){ isiKolom('Tolong cek semua yang error di file ini dan perbaiki'); });
+  tombol('📋 Rangkum',function(){ isiKolom('Rangkum isi file ini lengkap dengan poin-poin pentingnya'); });
+  tombol('🔍 Jelaskan',function(){ isiKolom('Jelaskan isi file ini dengan bahasa sederhana'); });
+  if(a.bagian.length>1){
+    a.bagian.forEach(function(_,k){ tombol('Bagian '+(k+1),function(){ a.idx=k; susun(); bar(); },(k===a.idx?';background:var(--tinta);color:var(--di-tinta)':'')); });
+  }
+  tombol('✖ Lepas',function(){ window.__f_dokumen=null; b.remove(); },';border-color:var(--bahaya)');
+  inp.parentElement.parentNode.insertBefore(b,inp.parentElement);
+}
+
+/* ---------- Titik masuk: dipanggil saat pengguna memilih berkas ---------- */
+window.__f_bacaDokumen=function(f){
+  var nama=f.name||'berkas';
+  var gel=null; try{ gel=addBubble('📄 Membaca "'+esc(nama)+'"…','ai'); }catch(e){}
+  function kabar(t){ try{ if(gel) gel.textContent=t; }catch(e){} }
+  if(f.size>MAKS_BYTE){ kabar('Berkas terlalu besar. Maksimal 15 MB.'); return; }
+  baca(f).then(function(h){
+    var t=String(h.teks||''), crlf=/\r\n/.test(t);
+    t=t.replace(/\r\n/g,'\n');
+    if(!h.edit) t=t.replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n');
+    if(!t.trim()){ kabar('Berkas "'+nama+'" kosong.'); return; }
+    if(!h.edit && t.trim().length<30){ kabar('Tidak ada teks yang bisa dibaca di "'+nama+'" (mungkin hasil scan atau foto). Coba foto halamannya lewat 📎 sebagai gambar.'); return; }
+    var bagian=bagi(t);
+    window.__f_dokumen={nama:nama,teks:'',asli:{nama:nama,teks:t,edit:h.edit,asal:h.asal,crlf:crlf,bagian:bagian,idx:0}};
+    susun();
+    kabar('✅ "'+nama+'" siap ('+t.length.toLocaleString('id-ID')+' karakter'+(bagian.length>1?'; file besar, dibagi '+bagian.length+' bagian dan bagian 1 yang sedang dikirim ke AI':'')+'). Tulis permintaan Anda, atau pilih tombol di atas kolom ketik.');
+    bar();
+  }).catch(function(e){ kabar((e&&e.pesan)||'Berkas belum bisa dibaca. Pastikan internet aktif lalu coba lagi.'); });
+};
+
+/* ---------- Menerapkan perbaikan dari AI ke berkas asli ---------- */
+var RE_BLOK=/(?:^```[\w-]*[ \t]*\n)?<{5,9}[ \t]*SEARCH[^\n]*\n([\s\S]*?)\n={5,9}[ \t]*\n([\s\S]*?)\n?>{5,9}[ \t]*(?:REPLACE)?[^\n]*(?:\n```[ \t]*)?/gm;
+function cariKabur(teks,cari,trimPenuh){
+  var T=teks.split('\n'), C=cari.split('\n'), i, j, ok, hit=[];
+  function norm(s){ return trimPenuh?s.trim():s.replace(/\s+$/,''); }
+  while(C.length && C[C.length-1].trim()==='') C.pop();
+  if(!C.length) return null;
+  for(i=0;i+C.length<=T.length;i++){
+    ok=true; for(j=0;j<C.length;j++){ if(norm(T[i+j])!==norm(C[j])){ ok=false; break; } }
+    if(ok) hit.push(i);
+  }
+  return {baris:hit[0],n:C.length,jumlah:hit.length};
+}
+function terapkan(asli,blok){
+  var t=asli, ok=0, gagal=[];
+  blok.forEach(function(b,no){
+    var cari=b.cari.replace(/\r\n/g,'\n'), ganti=b.ganti.replace(/\r\n/g,'\n'), nomor=no+1, jml, tahap, h, T;
+    if(!cari.trim()){ gagal.push({no:nomor,alasan:'bagian yang dicari kosong'}); return; }
+    jml=t.split(cari).length-1;
+    if(jml===1){
+      if(ganti===''){ if(t.split(cari+'\n').length===2){ t=t.replace(cari+'\n',function(){ return ''; }); ok++; return; } }
+      t=t.replace(cari,function(){ return ganti; }); ok++; return;
+    }
+    if(jml>1){ gagal.push({no:nomor,alasan:'teks lama muncul lebih dari sekali'}); return; }
+    for(tahap=0;tahap<2;tahap++){
+      h=cariKabur(t,cari,tahap===1);
+      if(h && h.jumlah===1){ T=t.split('\n'); if(ganti==='') T.splice(h.baris,h.n); else T.splice(h.baris,h.n,ganti); t=T.join('\n'); ok++; return; }
+      if(h && h.jumlah>1){ gagal.push({no:nomor,alasan:'teks lama muncul lebih dari sekali'}); return; }
+    }
+    gagal.push({no:nomor,alasan:'teks lama tidak ditemukan di file'});
+  });
+  return {hasil:t,ok:ok,gagal:gagal};
+}
+function namaHasil(n){ return n.replace(/(\.[^.\/\\]+)?$/,'-perbaikan$1'); }
+
+/* Dipanggil dari alur balasan AI dengan balasan MENTAH dari server.
+   Mengembalikan null bila tidak ada blok perubahan; selain itu {teks, kartu}. */
+window.__f_perbaikiFile=function(raw){
+  var d=window.__f_dokumen; if(!d||!d.asli||!d.asli.edit) return null;
+  raw=String(raw||''); if(!/<{5,9}[ \t]*SEARCH/.test(raw)) return null;
+  var blok=[], teks=raw.replace(RE_BLOK,function(m,a,b){ blok.push({cari:a,ganti:b}); return ''; }).replace(/\n{3,}/g,'\n\n').trim();
+  if(!blok.length) return null;
+  var a=d.asli, r=terapkan(a.teks,blok), info={nama:a.nama,crlf:a.crlf}, hasil=r.hasil;
+  var ringkas='\n\n✏️ '+r.ok+' dari '+blok.length+' perubahan diterapkan ke "'+a.nama+'".';
+  if(r.gagal.length) ringkas+=' Tidak bisa diterapkan: '+r.gagal.map(function(g){ return 'perubahan #'+g.no+' ('+g.alasan+')'; }).join('; ')+'. Minta AI mengulang bagian itu bila perlu.';
+  if(!r.ok) return {teks:teks+ringkas,kartu:null};
+  // simpan hasilnya sebagai versi terbaru agar perbaikan berikutnya bertumpuk di atasnya
+  a.teks=hasil; a.bagian=bagi(hasil); if(a.idx>=a.bagian.length) a.idx=a.bagian.length-1; susun(); bar();
+  return {teks:teks+ringkas,kartu:function(el){
+    var box=document.createElement('div'); box.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:10px';
+    var isi=info.crlf?hasil.replace(/\n/g,'\r\n'):hasil, nm=namaHasil(info.nama);
+    var unduh=document.createElement('button'); unduh.type='button'; unduh.textContent='⬇️ Unduh '+nm; unduh.style.cssText=GAYA;
+    unduh.onclick=function(){ var u=URL.createObjectURL(new Blob([isi],{type:'text/plain;charset=utf-8'})); var l=document.createElement('a'); l.href=u; l.download=nm; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },4000); };
+    var salin=document.createElement('button'); salin.type='button'; salin.textContent='📋 Salin hasil'; salin.style.cssText=GAYA;
+    salin.onclick=function(){ try{ navigator.clipboard.writeText(isi).then(function(){ salin.textContent='✅ Tersalin'; },function(){ salin.textContent='Gagal menyalin'; }); }catch(e){ salin.textContent='Gagal menyalin'; } };
+    box.appendChild(unduh); box.appendChild(salin); el.appendChild(box);
+  }};
+};
+window.__f_fileAI_uji={terapkan:terapkan,bagi:bagi,jadiTeks:jadiTeks,RE_BLOK:RE_BLOK,namaHasil:namaHasil};
 })();
 </script>
 
