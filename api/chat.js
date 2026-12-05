@@ -33,6 +33,7 @@ async function cariWeb(query, key) {
     return web.slice(0, 5).map(w => ({
       title: String(w.title || w.url || '').slice(0, 160),
       url: String(w.url || ''),
+      tanggal: String(w.date || w.publishedDate || w.published_date || w.lastUpdated || '').slice(0, 30),
       snippet: String(w.description || w.snippet || w.markdown || '').replace(/\s+/g, ' ').slice(0, 350)
     })).filter(w => w.url);
   } catch (e) { return []; }
@@ -41,7 +42,8 @@ async function cariWeb(query, key) {
 
 function konteksCari(hasil) {
   return 'Hasil pencarian web terbaru (gunakan untuk menjawab, dan sebut sumbernya dengan nama situs):\n' +
-    hasil.map((h, i) => (i + 1) + '. ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
+    'PERHATIAN: Cek tanggal publish tiap hasil. Jangan gabungkan hasil beda tanggal jadi satu pertandingan.\n' +
+    hasil.map((h, i) => (i + 1) + '. [Tanggal publish: ' + (h.tanggal || 'tidak diketahui') + '] ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
 function daftarSumber(hasil) {
@@ -51,6 +53,23 @@ function daftarSumber(hasil) {
 
 export default async function handler(req, res) {
   const T0 = Date.now();
+
+  // ===== TANGGAL HARI INI - WAJIB, BIAR AI NGGAK NEBAK TANGGAL =====
+  const sekarangWIB = new Date(T0);
+  const tanggalHariIni = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(sekarangWIB);
+  const kemarinWIB = new Date(T0 - 24 * 60 * 60 * 1000);
+  const tanggalKemarin = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(kemarinWIB);
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
@@ -143,8 +162,16 @@ isi file
     const terakhirAI = riwayatTersaring.filter(m => m.role === 'assistant').pop();
     const modeFile = !!dok || RE_FILE.test(String(lastText)) || !!(terakhirAI && terakhirAI.content.includes('[[FILE:'));
 
+    const systemPromptDenganTanggal = systemPrompt +
+      `\n\nTANGGAL HARI INI (WIB, WAJIB DIPAKAI):\n` +
+      `- Hari ini: ${tanggalHariIni} (WIB)\n` +
+      `- Kemarin: ${tanggalKemarin} (WIB)\n` +
+      `- Jangan pernah menebak tanggal dari hasil pencarian web. Kalau hasil pencarian bilang tanggal lain, utamakan tanggal di atas.\n` +
+      `- Kalau user bilang "kemarin", maksudnya ${tanggalKemarin}. Kalau bilang "hari ini", maksudnya ${tanggalHariIni}. Kalau bilang "tadi malam", maksudnya malam ${tanggalKemarin} ke ${tanggalHariIni}.\n` +
+      `- Kalau tidak ada hasil pencarian yang tanggalnya cocok dengan tanggal di atas, bilang terus terang: "Saya belum nemu hasil pertandingan tanggal itu di pencarian". Jangan gabungkan dengan pertandingan tanggal lain.`;
+
     const cleanMsgs = [
-      { role: 'system', content: systemPrompt },
+      { role: 'system', content: systemPromptDenganTanggal },
       ...riwayatTersaring
     ];
     if (dok) {
@@ -340,20 +367,16 @@ isi file
     // Kedeteksi kalau: 1. Lu pencet tombol Coding di UI (dikirim lewat body.coding), ATAU 2. Isi chat-nya bentuknya kayak kode
     const modeCodingManual = body.coding === true;
     const looksLikeCode =
-      /```/.test(String(lastText)) || // ada blok kode ```
-      /[{};]\s*\n/.test(String(lastText)) || // ada kurung + titik koma + enter
-      /^\s{2,}\S+/m.test(String(lastText)) || // ada indentasi / spasi di awal baris
-      /\.(js|py|html|css|json|sql|ts|jsx)\b/i.test(String(lastText)) || // ada nama file
-      /(TypeError|ReferenceError|SyntaxError|Error:|at\s+\w+\s+\()/i.test(String(lastText)) || // ada pesan error
-      /^(const|let|var|function|def |import |from |class |if \(|for \(|return )/m.test(String(lastText).trim()); // diawali syntax kode
+      /```/.test(String(lastText)) ||
+      /[{};]\s*\n/.test(String(lastText)) ||
+      /^\s{2,}\S+/m.test(String(lastText)) ||
+      /\.(js|py|html|css|json|sql|ts|jsx)\b/i.test(String(lastText)) ||
+      /(TypeError|ReferenceError|SyntaxError|Error:|at\s+\w+\s+\()/i.test(String(lastText)) ||
+      /^(const|let|var|function|def |import |from |class |if \(|for \(|return )/m.test(String(lastText).trim());
 
     const modeCoding = modeCodingManual || looksLikeCode || !!dok;
 
     if (modeCoding) {
-      // KHUSUS GRATIS. Urutan: GLM-5.2 gratis di OpenRouter (terkuat, tapi dibatasi laju) > GLM-4.7-Flash (gratis di Z.ai)
-      // > Groq gpt-oss (cepat) > router gratis OpenRouter. Kalau semuanya gagal, lanjut ke antrean umum di bawah.
-      // Dipanggil tanpa stream agar teks "thinking" bisa dibuang sebelum dikirim ke pengguna.
-      // Tanpa 'temperature' karena sebagian model penalaran menolak nilai selain bawaannya.
       const cobaCoding = async (url, key, model, timeoutMs) => {
         const sisa = T0 + 55000 - Date.now();
         if (sisa < 4000) return { ok: false };
@@ -372,141 +395,4 @@ isi file
           }
           const d = await r.json();
           let text = d?.choices?.[0]?.message?.content || '';
-          text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').trim();
-          return { ok: !!text, text };
-        } catch (e) { clearTimeout(t); return { ok: false }; }
-      };
-      const daftarCoding = [
-        ['OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1/chat/completions',     ['z-ai/glm-5.2:free'],                          20000],
-        ['GLM_API_KEY',        'https://api.z.ai/api/paas/v4/chat/completions',     ['glm-4.7-flash'],                              20000],
-        ['GROQ_API_KEY',       'https://api.groq.com/openai/v1/chat/completions',   ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],  10000],
-        ['OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1/chat/completions',     ['openrouter/free', 'nvidia/nemotron-3.5-super-vl:free'], 15000]
-      ];
-      for (const [env, url, modelList, tmo] of daftarCoding) {
-        const key = process.env[env];
-        if (!key) continue;
-        for (const m of modelList) {
-          const r = await cobaCoding(url, key, m, tmo);
-          if (r.ok) return await sendText(r.text);
-          if (r.stop) break; // kunci ditolak / saldo habis: lewati sisa model penyedia ini
-        }
-      }
-    }
-
-    // ===== 14 AI ANTRIAN =====
-    // 1. GROQ - Utama, 8 detik
-    if (process.env.GROQ_API_KEY) {
-      for (const m of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
-        const r = await tryOpenAI('https://api.groq.com/openai/v1/chat/completions', process.env.GROQ_API_KEY, m, 8000);
-        if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-      }
-    }
-    // CLOUDFLARE WORKERS AI
-    {
-      const cfAcc = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
-      const cfTok = ((process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY || '').trim());
-      if (cfAcc && cfTok) {
-        const r = await tryOpenAI('https://api.cloudflare.com/client/v4/accounts/' + cfAcc + '/ai/v1/chat/completions', cfTok, '@cf/meta/llama-3.3-70b-instruct-fp8-fast', 8000);
-        if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-      }
-    }
-    // TOGETHER - 8 detik
-    if (process.env.TOGETHER_API_KEY) {
-      for (const m of ['meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo', 'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo', 'deepseek-ai/DeepSeek-V3']) {
-        const r = await tryOpenAI('https://api.together.xyz/v1/chat/completions', process.env.TOGETHER_API_KEY, m, 8000);
-        if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-      }
-    }
-    // 2. OPENROUTER - 3 detik
-    if (process.env.OPENROUTER_API_KEY) {
-      for (const m of ['openrouter/free', 'nvidia/nemotron-3.5-super-vl:free']) {
-        const r = await tryOpenAI('https://openrouter.ai/api/v1/chat/completions', process.env.OPENROUTER_API_KEY, m, 3000, { 'HTTP-Referer': 'https://fahri-assistant.vercel.app', 'X-Title': 'Fahri Assistant' });
-        if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-      }
-    }
-    // 3. SAMBANOVA - 3 detik
-    if (process.env.SAMBANOVA_API_KEY) {
-      for (const m of ['Meta-Llama-3.3-70B-Instruct', 'Meta-Llama-3.1-8B-Instruct']) {
-        const r = await tryOpenAI('https://api.sambanova.ai/v1/chat/completions', process.env.SAMBANOVA_API_KEY, m, 3000);
-        if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-      }
-    }
-    // 4. MISTRAL - 3 detik
-    if (process.env.MISTRAL_API_KEY) {
-      const r = await tryOpenAI('https://api.mistral.ai/v1/chat/completions', process.env.MISTRAL_API_KEY, 'mistral-small-latest', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 5. KIMI / MOONSHOT - 3 detik
-    if (process.env.KIMI_API_KEY) {
-      const r = await tryOpenAI('https://api.moonshot.ai/v1/chat/completions', process.env.KIMI_API_KEY, 'kimi-k2-0711-preview', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 6. GLM / ZHIPU (Z.AI global) - 3 detik
-    if (process.env.GLM_API_KEY) {
-      const r = await tryOpenAI('https://api.z.ai/api/paas/v4/chat/completions', process.env.GLM_API_KEY, 'glm-4.7-flash', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 7. MINIMAX - 3 detik
-    if (process.env.MINIMAX_API_KEY) {
-      const r = await tryOpenAI('https://api.minimax.io/v1/chat/completions', process.env.MINIMAX_API_KEY, 'MiniMax-M2.1', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 8. KLUSTER - 3 detik
-    if (process.env.KLUSTER_API_KEY) {
-      const r = await tryOpenAI('https://api.kluster.ai/v1/chat/completions', process.env.KLUSTER_API_KEY, 'klusterai/Meta-Llama-3.3-70B-Instruct-Turbo', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 9. HYPERBOLIC - 3 detik
-    if (process.env.HYPERBOLIC_API_KEY) {
-      const r = await tryOpenAI('https://api.hyperbolic.xyz/v1/chat/completions', process.env.HYPERBOLIC_API_KEY, 'meta-llama/Meta-Llama-3.1-70B-Instruct', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 10. FEATHERLESS - 3 detik
-    if (process.env.FEATHERLESS_API_KEY) {
-      const r = await tryOpenAI('https://api.featherless.ai/v1/chat/completions', process.env.FEATHERLESS_API_KEY, 'meta-llama/Meta-Llama-3.1-8B-Instruct', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 11. ARLI AI - 3 detik
-    if (process.env.ARLI_API_KEY) {
-      const r = await tryOpenAI('https://api.arliai.com/v1/chat/completions', process.env.ARLI_API_KEY, 'ArliAI/Mistral-Small-3.1-24B-Instruct-2503', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 12. CHUTES - 3 detik
-    if (process.env.CHUTES_API_KEY) {
-      const r = await tryOpenAI('https://llm.chutes.ai/v1/chat/completions', process.env.CHUTES_API_KEY, 'deepseek-ai/DeepSeek-V3-0324', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 13. HUGGING FACE - 3 detik
-    if (process.env.HF_API_KEY) {
-      const r = await tryOpenAI('https://router.huggingface.co/v1/chat/completions', process.env.HF_API_KEY, 'meta-llama/Meta-Llama-3.1-8B-Instruct', 3000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    }
-    // 14. COHERE - Format beda, 3 detik
-    if (process.env.COHERE_API_KEY) {
-      const controller = new AbortController();
-      const cohereTimer = setTimeout(() => controller.abort(), 3000);
-      try {
-        const r = await fetch('https://api.cohere.com/v2/chat', {
-          method: 'POST', signal: controller.signal,
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.COHERE_API_KEY}` },
-          body: JSON.stringify({ model: 'command-a-03-2025', messages: cleanMsgs, temperature: 0.5, max_tokens: modeFile ? 4000 : 1000 })
-        });
-        const d = await r.json();
-        const out = d?.message?.content?.[0]?.text?.trim() || '';
-        if (out) return await sendText(out);
-      } catch {}
-      finally {
-        clearTimeout(cohereTimer);
-      }
-    }
-
-    // CADANGAN TERAKHIR - Pollinations via gen.pollinations.ai (butuh POLLINATIONS_API_KEY)
-    if (process.env.POLLINATIONS_API_KEY && Date.now() - T0 < 48000) try {
-      const r = await tryOpenAI('https://gen.pollinations.ai/v1/chat/completions', process.env.POLLINATIONS_API_KEY, 'openai-fast', 8000);
-      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
-    } catch {}
-    return await sendText('Maaf, semua layanan AI sedang sibuk. Coba kirim lagi pertanyaan yang sama sebentar lagi ya.');
-  } catch (e) {
-    return res.status(200).json({ reply: 'Maaf, server sedang sibuk. Coba lagi sebentar ya.' });
-  }
-}
+          text = text.replace(/
