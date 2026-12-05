@@ -24,23 +24,30 @@ async function cariWeb(query, key) {
     const r = await fetch('https://api.firecrawl.dev/v2/search', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: String(query).slice(0, 300), limit: 5 }),
+      body: JSON.stringify({ query: String(query).slice(0, 300), limit: 6 }),
       signal: c.signal
     });
     if (!r.ok) return [];
     const j = await r.json();
     const web = (j && j.data && j.data.web) || [];
-    return web.slice(0, 5).map(w => ({
+    return web.slice(0, 6).map(w => ({
       title: String(w.title || w.url || '').slice(0, 160),
       url: String(w.url || ''),
-      snippet: String(w.description || w.snippet || w.markdown || '').replace(/\s+/g, ' ').slice(0, 350)
+      snippet: String(w.description || w.snippet || w.markdown || '').replace(/\s+/g, ' ').slice(0, 600)
     })).filter(w => w.url);
   } catch (e) { return []; }
   finally { clearTimeout(t); }
 }
 
 function konteksCari(hasil) {
-  return 'Hasil pencarian web terbaru (gunakan untuk menjawab, dan sebut sumbernya dengan nama situs):\n' +
+  return [
+    'HASIL PENCARIAN WEB TERKINI (tanggal hari ini ada di bagian WAKTU SAAT INI). Aturan memakai hasil ini:',
+    '- Untuk fakta yang bisa berubah (pemain dan klubnya saat ini, susunan tim, skor, pencetak gol, jabatan, harga), pakai HANYA yang tertulis di hasil ini, bukan ingatanmu karena bisa usang.',
+    '- Jika hasil tidak memuat jawabannya, atau tidak jelas kapan kejadiannya, katakan terus terang bahwa datanya belum ditemukan. Jangan menebak dan jangan mengisi dari ingatan.',
+    '- Perhatikan tanggal atau musim di setiap hasil; jangan mencampur peristiwa dari waktu yang berbeda.',
+    '- Sebut sumbernya dengan nama situs.',
+    ''
+  ].join('\n') +
     hasil.map((h, i) => (i + 1) + '. ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
@@ -64,12 +71,18 @@ const ATURAN_FOTO = [
 
 // ===== WAKTU SAAT INI =====
 // Model tidak punya jam; tanpa ini ia menebak tanggal dari ingatan pelatihannya. Sumbernya jam server, zona waktu dari perangkat pengguna.
+function pilihTz(tzMasuk) {
+  if (typeof tzMasuk === 'string' && /^[A-Za-z_]+(\/[A-Za-z_+\-0-9]+){0,2}$/.test(tzMasuk) && tzMasuk.length < 60) {
+    try { new Intl.DateTimeFormat('id-ID', { timeZone: tzMasuk }); return tzMasuk; } catch (e) { /* zona tidak dikenal */ }
+  }
+  return 'Asia/Jakarta';
+}
+function tanggalSingkat(tzMasuk, sekarang) {
+  return new Intl.DateTimeFormat('id-ID', { timeZone: pilihTz(tzMasuk), weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(sekarang || new Date());
+}
 function infoWaktu(tzMasuk, sekarang) {
   sekarang = sekarang || new Date();
-  let tz = 'Asia/Jakarta';
-  if (typeof tzMasuk === 'string' && /^[A-Za-z_]+(\/[A-Za-z_+\-0-9]+){0,2}$/.test(tzMasuk) && tzMasuk.length < 60) {
-    try { new Intl.DateTimeFormat('id-ID', { timeZone: tzMasuk }); tz = tzMasuk; } catch (e) { /* zona tidak dikenal: tetap Asia/Jakarta */ }
-  }
+  const tz = pilihTz(tzMasuk);
   const fTgl = new Intl.DateTimeFormat('id-ID', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const fJam = new Intl.DateTimeFormat('id-ID', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false });
   const hari = n => fTgl.format(new Date(sekarang.getTime() + n * 86400000));
@@ -80,6 +93,7 @@ function infoWaktu(tzMasuk, sekarang) {
     'Aturan waktu:',
     '- Untuk pertanyaan tentang hari, tanggal, bulan, tahun, umur, selisih hari, atau kata seperti "besok", "kemarin", "minggu depan", hitung dengan teliti dari tanggal di atas. Jangan menebak dari ingatan.',
     '- Pengetahuanmu berasal dari data pelatihan yang berhenti di masa lalu. Jangan mengaku tahu kejadian, jadwal, hasil, atau harga pada tanggal tertentu kecuali ada di hasil pencarian web pada percakapan ini; kalau tidak ada, katakan terus terang bahwa kamu belum yakin.',
+    '- Orang bisa pindah klub atau berganti jabatan, dan harga serta skor terus berubah. Untuk pemain, pelatih, klub, jabatan, atau harga SAAT INI, ingatanmu bisa usang: tanpa hasil pencarian web pada percakapan ini, katakan bahwa informasinya mungkin sudah berubah, jangan menyebutnya sebagai fakta terkini.',
     '- Sebut tanggal hanya bila relevan dengan pertanyaan.'
   ].join('\n');
 }
@@ -94,7 +108,7 @@ const PROMPT_NIAT = [
   'Pilihan:',
   '- chat: percakapan, pertanyaan, penjelasan, saran, terjemahan, hitungan, atau tulisan pendek yang cukup dijawab di layar.',
   '- kode: menulis, menjelaskan, atau memperbaiki kode, program, query, atau perintah teknis; masalah pemrograman.',
-  '- cari_web: butuh informasi terkini atau yang berubah seiring waktu dan mungkin tidak diketahui model (berita, skor, harga, jadwal, hasil, rilis terbaru, siapa yang sedang menjabat, cuaca).',
+  '- cari_web: butuh fakta terkini atau yang bisa berubah seiring waktu dan mungkin tidak diketahui model: berita; skor, hasil pertandingan, pencetak gol, klasemen, jadwal; pemain atau pelatih beserta klub mereka saat ini, transfer, susunan tim; harga, kurs; rilis atau versi terbaru; siapa yang sedang menjabat; cuaca. Termasuk pertanyaan yang menyiratkan waktu dekat tanpa menyebut tanggal (kemarin, semalam, tadi, minggu ini).',
   '- buat_file: pengguna menginginkan dokumen atau berkas jadi untuk dipakai atau diunduh (surat, laporan, CV, proposal, tabel atau Excel, PDF, Word, catatan), bukan sekadar jawaban singkat. Termasuk revisi atas file yang baru dibuat AI.',
   '- perbaiki_file: HANYA jika ada file terlampir dan pengguna ingin file itu diperiksa, diperbaiki, diubah, atau dirapikan.',
   '- gambar: pengguna ingin AI MENGGAMBAR atau membuat gambar baru (ilustrasi, foto, logo, poster, wallpaper, desain visual). Bukan jika gambar hanya topik pembicaraan atau bagian dari kode atau dokumen.',
@@ -109,8 +123,9 @@ const PROMPT_NIAT = [
   '- Jika AI baru menanyakan gambar apa yang diinginkan dan pesan pengguna adalah jawaban atau deskripsinya: gambar.',
   '- Jika tidak yakin: chat.',
   '',
-  'Balas HANYA satu baris JSON tanpa teks lain: {"niat":"...","prompt":"..."}',
-  '"prompt" diisi HANYA untuk niat gambar: deskripsi visual lengkap dalam bahasa Inggris untuk generator gambar. Pertahankan semua detail dari pengguna (objek, gaya, warna, suasana) dan tulisan yang harus muncul di gambar persis seperti aslinya; buang kata perintah seperti "buatkan". Untuk niat lain, "prompt" kosong.'
+  'Balas HANYA satu baris JSON tanpa teks lain: {"niat":"...","prompt":"...","kueri":"..."}',
+  '"prompt" diisi HANYA untuk niat gambar: deskripsi visual lengkap dalam bahasa Inggris untuk generator gambar. Pertahankan semua detail dari pengguna (objek, gaya, warna, suasana) dan tulisan yang harus muncul di gambar persis seperti aslinya; buang kata perintah seperti "buatkan". Untuk niat lain, "prompt" kosong.',
+  '"kueri" diisi HANYA untuk niat cari_web: kueri pencarian web yang singkat dan spesifik (maksimal 12 kata) dalam bahasa yang paling cocok untuk mencari. Ubah penanda waktu relatif (kemarin, semalam, tadi, minggu ini, bulan lalu) menjadi tanggal atau bulan dan tahun sebenarnya berdasarkan "Tanggal hari ini", dan sertakan nama lengkap tim, liga, atau orang yang disebut. Untuk niat lain, "kueri" kosong.'
 ].join('\n');
 
 async function tentukanNiat(req, res) {
@@ -127,7 +142,8 @@ async function tentukanNiat(req, res) {
   const info = [
     'Foto terlampir: ' + (adaFoto ? 'ya' : 'tidak'),
     'File terlampir: ' + (adaFile ? 'ya (' + String(b.namaFile || 'berkas').replace(/[\r\n"]/g, ' ').slice(0, 60) + ')' : 'tidak'),
-    'AI baru saja menanyakan gambar apa yang diinginkan: ' + (b.menungguGambar === true ? 'ya' : 'tidak')
+    'AI baru saja menanyakan gambar apa yang diinginkan: ' + (b.menungguGambar === true ? 'ya' : 'tidak'),
+    'Tanggal hari ini: ' + tanggalSingkat(b.tz)
   ].join('\n');
   const isiUser = (konteks ? 'Percakapan sebelumnya:\n' + konteks + '\n\n' : '') + info + '\n\nPesan terakhir pengguna:\n' + pesan;
   const percobaan = [
@@ -157,7 +173,7 @@ async function tentukanNiat(req, res) {
       // pilihan yang butuh lampiran tapi lampirannya tidak ada: jatuh ke chat
       if ((niat === 'edit_foto' || niat === 'tanya_foto') && !adaFoto) niat = 'chat';
       if (niat === 'perbaiki_file' && !adaFile) niat = 'chat';
-      return res.status(200).json({ niat, prompt: niat === 'gambar' ? String(o.prompt || '').slice(0, 800) : '' });
+      return res.status(200).json({ niat, prompt: niat === 'gambar' ? String(o.prompt || '').slice(0, 800) : '', kueri: niat === 'cari_web' ? String(o.kueri || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200) : '' });
     } catch (e) { clearTimeout(t); }
   }
   return kosong();
@@ -184,6 +200,8 @@ export default async function handler(req, res) {
       msgs = [{ role: 'user', content: t }];
     }
     const lastText = msgs[msgs.length - 1]?.content || '';
+    const teksTanya = String(lastText).replace(/^\s*\[Membalas: "[\s\S]*?"\]\n/, ''); // pesan pengguna tanpa kutipan balasan
+    const kueriAI = typeof body.kueri === 'string' ? body.kueri.replace(/[\r\n]+/g, ' ').trim().slice(0, 200) : '';
     // Niat hasil penentu AI (dikirim aplikasi). Kosong = penentu gagal, pakai aturan kata kunci lama sebagai cadangan.
     const niat = ['chat', 'kode', 'cari_web', 'buat_file', 'perbaiki_file', 'tanya_foto'].includes(body.niat) ? body.niat : '';
     const modeCariUI = body.modeCari === 'mati';
@@ -242,7 +260,7 @@ isi file
     const riwayatTersaring = msgs
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map(m => {
-        let c = m.content.trim().slice(0, 1800);
+        let c = m.content.trim().slice(0, /^\s*\[Membalas: "/.test(m.content) ? 20000 : 1800);
         if (m.role === 'assistant' && !c.includes('[[FILE:')) c = c.replace(/<br\s*\/?>/gi, '\n');
         if (m.role === 'assistant' && c.includes('[[FILE:') && !c.includes('[[/FILE]]')) c += '\n[[/FILE]]';
         return { role: m.role, content: c };
@@ -260,7 +278,7 @@ isi file
 
     const RE_FILE = /\b(file|berkas|dokumen|docx|word|pdf|excel|xlsx|xls|csv|spreadsheet|lembar kerja|unduh|download|surat|laporan|proposal|cv|resume|makalah|rpp|notulen|invoice|faktur|kontrak|template|tabel)\b/i;
     const terakhirAI = riwayatTersaring.filter(m => m.role === 'assistant').pop();
-    const modeFile = !!dok || (niat ? (niat === 'buat_file' || niat === 'perbaiki_file') : RE_FILE.test(String(lastText))) || !!(terakhirAI && terakhirAI.content.includes('[[FILE:'));
+    const modeFile = !!dok || (niat ? (niat === 'buat_file' || niat === 'perbaiki_file') : RE_FILE.test(String(teksTanya))) || !!(terakhirAI && terakhirAI.content.includes('[[FILE:'));
 
     const cleanMsgs = [
       { role: 'system', content: systemPrompt },
@@ -292,9 +310,10 @@ isi file
 
     let hasilCari = [];
     const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
-    if (firecrawlKey && !modeCariUI && (paksaCari || (niat ? niat === 'cari_web' : perluCari(lastText)))) {
-      hasilCari = await cariWeb(lastText, firecrawlKey);
+    if (firecrawlKey && !modeCariUI && (paksaCari || (niat ? niat === 'cari_web' : perluCari(teksTanya)))) {
+      hasilCari = await cariWeb(kueriAI || teksTanya, firecrawlKey);
       if (hasilCari.length) cleanMsgs.splice(1, 0, { role: 'system', content: konteksCari(hasilCari) });
+      else cleanMsgs.splice(1, 0, { role: 'system', content: 'PENCARIAN WEB sudah dilakukan tetapi tidak menemukan hasil yang relevan. Jangan menjawab fakta terkini (skor, pencetak gol, klub pemain, jabatan, harga) dari ingatan: katakan belum menemukan datanya dan sarankan pengguna menyebut detail seperti nama tim, tanggal, atau kompetisi.' });
     }
     const SUMBER = daftarSumber(hasilCari);
 
@@ -460,12 +479,12 @@ isi file
     // Kedeteksi kalau: 1. Lu pencet tombol Coding di UI (dikirim lewat body.coding), ATAU 2. Isi chat-nya bentuknya kayak kode
     const modeCodingManual = body.coding === true;
     const looksLikeCode =
-      /```/.test(String(lastText)) || // ada blok kode ```
-      /[{};]\s*\n/.test(String(lastText)) || // ada kurung + titik koma + enter
-      /^\s{2,}\S+/m.test(String(lastText)) || // ada indentasi / spasi di awal baris
-      /\.(js|py|html|css|json|sql|ts|jsx)\b/i.test(String(lastText)) || // ada nama file
-      /(TypeError|ReferenceError|SyntaxError|Error:|at\s+\w+\s+\()/i.test(String(lastText)) || // ada pesan error
-      /^(const|let|var|function|def |import |from |class |if \(|for \(|return )/m.test(String(lastText).trim()); // diawali syntax kode
+      /```/.test(String(teksTanya)) || // ada blok kode ```
+      /[{};]\s*\n/.test(String(teksTanya)) || // ada kurung + titik koma + enter
+      /^\s{2,}\S+/m.test(String(teksTanya)) || // ada indentasi / spasi di awal baris
+      /\.(js|py|html|css|json|sql|ts|jsx)\b/i.test(String(teksTanya)) || // ada nama file
+      /(TypeError|ReferenceError|SyntaxError|Error:|at\s+\w+\s+\()/i.test(String(teksTanya)) || // ada pesan error
+      /^(const|let|var|function|def |import |from |class |if \(|for \(|return )/m.test(String(teksTanya).trim()); // diawali syntax kode
 
     const modeCoding = modeCodingManual || !!dok || (niat ? niat === 'kode' : looksLikeCode);
 
