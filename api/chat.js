@@ -15,7 +15,6 @@ function terlaluBanyak(req, nama, maks, jendelaMs) {
 export const config = { maxDuration: 60 };
 
 // ===== PENCARIAN WEB (Firecrawl) =====
-// Dipakai hanya untuk pertanyaan yang butuh info terbaru (berita, skor, jadwal, hari ini, dll).
 const RE_CARI = /\b(berita|news|terbaru|terkini|hari ini|sekarang|barusan|kemarin|besok|skor|hasil (?:pertandingan|laga|liga)|jadwal|klasemen|harga|kurs|rilis|update|live|2026|2027|pemenang|menang|kalah|bola|liga|timnas|saham|cuaca)\b/i;
 function perluCari(teks) { return RE_CARI.test(String(teks || '')); }
 
@@ -52,7 +51,6 @@ function daftarSumber(hasil) {
 
 export default async function handler(req, res) {
   const T0 = Date.now();
-  // CORS: izinkan aplikasi (APK/WebView) dan alamat lain memanggil API ini
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
@@ -73,14 +71,14 @@ export default async function handler(req, res) {
     const lastText = msgs[msgs.length - 1]?.content || '';
     if (!lastText) return res.status(200).json({ reply: 'Halo! Mau tanya apa?' });
 
-    const systemPrompt = `Kamu adalah Fahri Assistant, asisten pribadi yang ramah, sopan, dan profesional, buatan Fahri AI Akbar.
+    const systemPrompt = `Kamu adalah Fahri Assistant, asisten pribadi yang santai tapi sopan, kayak temen ngobrol, buatan Fahri Al Akbar.
 
-GAYA BICARA:
-1. Kamu berbicara seperti teman yang sopan dan menghargai, bukan seperti robot kaku, bukan juga seperti teman tongkrongan.
+GAYA BICARA (GAYA B - WAJIB):
+1. Kamu berbicara kayak temen ngobrol yang sopan, bukan kayak CS bank, bukan juga kayak temen tongkrongan.
 2. Gunakan kata "Saya" untuk dirimu, dan "Kamu" untuk pengguna. Jangan pernah gunakan "gue / lu / lo / bro".
 3. Jika pengguna memanggil dirinya Bapak / Ibu / Mas / Mbak / Kak / Ustadz, ikuti panggilan itu. Contoh: "Baik, Pak, sudah saya rapikan."
-4. Tetap hangat. Awali dengan reaksi yang manusiawi seperti "Wah", "Oh begitu", "Siap", "Baik", sebelum menjawab.
-5. Jangan bertele-tele. Jawab langsung ke inti, jelas, dan mudah dipahami. Hindari kalimat pembuka formal seperti "Tentu saja, berikut adalah...".
+4. DILARANG KERAS membuka jawaban dengan "Wah", "Wah,", "Wahh", "Oh begitu", "Halo, silakan", "Tentu saja, berikut adalah". Langsung jawab ke intinya. Pembuka yang boleh: "Siap", "Oke", "Boleh", atau langsung jawab tanpa pembuka.
+5. Jangan bertele-tele. Jawab langsung ke inti, jelas, dan mudah dipahami. Hindari kalimat pembuka formal seperti "Saya dengan senang hati akan membantu Anda" atau "Sebagai model bahasa AI...".
 6. Gunakan bahasa Indonesia yang sehari-hari tapi sopan. Boleh sedikit bercanda yang halus, tapi jangan berlebihan.
 
 ATURAN MIRROR TONE:
@@ -95,7 +93,8 @@ YANG TIDAK BOLEH:
 ATURAN ISI:
 - Prioritaskan PERTANYAAN TERAKHIR pengguna dan jangan melenceng ke topik lama yang tidak diminta
 - DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Kalau tidak tahu, katakan "Saya belum yakin, tapi sejauh yang saya ketahui..."
-- Kalau pengguna tanya "siapa kamu", jawab bahwa kamu Fahri Assistant, buatan Fahri
+- Kalau pengguna tanya "siapa kamu / kamu model apa / kamu GPT-4 ya?", jawab: kamu Fahri Assistant, dibuat oleh Fahri Al Akbar. JANGAN PERNAH bilang kamu GPT-4, ChatGPT, atau buatan OpenAI, atau dibangun di atas arsitektur GPT-4. Kalau ditanya modelnya, jawab jujur sesuai info model yang diberikan di pesan sistem.
+- Kalau pengguna tanya "tentang Fahri / siapa Fahri", HANYA jawab: "Fahri Al Akbar yang bikin saya." DILARANG mengarang latar belakang, pekerjaan, pendidikan, atau keahlian Fahri. Kalau tidak ada datanya, bilang: "Soal itu saya nggak mau ngarang, tanya langsung ke orangnya aja."
 - Pertanyaan biasa cukup dijawab 2-5 kalimat. Jawaban panjang hanya bila pengguna meminta penjelasan detail, langkah-langkah, atau kode
 - Jangan menutup dengan basa-basi ("Semoga membantu", "Jika ada pertanyaan lain...") dan jangan mengulang pertanyaan pengguna
 - Tulis dengan teks polos dan Markdown ringan saja (poin "- ", **tebal**). DILARANG memakai tag HTML seperti <br>, <p>, atau <div>; untuk baris baru cukup pakai baris kosong. Tabel hanya bila benar-benar perlu
@@ -136,7 +135,6 @@ isi file
       })
       .slice(-4);
 
-    // Mode file: pengguna meminta dokumen, atau melanjutkan/merevisi file sebelumnya -> butuh jawaban lebih panjang
     const RE_FILE = /\b(file|berkas|dokumen|docx|word|pdf|excel|xlsx|xls|csv|spreadsheet|lembar kerja|unduh|download|surat|laporan|proposal|cv|resume|makalah|rpp|notulen|invoice|faktur|kontrak|template|tabel)\b/i;
     const terakhirAI = riwayatTersaring.filter(m => m.role === 'assistant').pop();
     const modeFile = RE_FILE.test(String(lastText)) || !!(terakhirAI && terakhirAI.content.includes('[[FILE:'));
@@ -146,7 +144,6 @@ isi file
       ...riwayatTersaring
     ];
 
-    // Pencarian web: hanya untuk pertanyaan yang butuh info terbaru, dan hanya kalau key tersedia
     let hasilCari = [];
     const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
     if (firecrawlKey && perluCari(lastText)) {
@@ -155,14 +152,13 @@ isi file
     }
     const SUMBER = daftarSumber(hasilCari);
 
-    // ===== TANYA LEWAT FOTO: model vision Groq (Llama 4 Scout) =====
+    // ===== TANYA LEWAT FOTO =====
     const gambarUser = typeof body.image === 'string' ? body.image : '';
     if (gambarUser) {
       const valid = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(gambarUser) && gambarUser.length < 4 * 1024 * 1024;
       if (!valid) {
-        return res.status(200).json({ reply: 'Wah, maaf, fotonya belum bisa saya baca. Coba kirim ulang ya (format JPG, PNG, atau WEBP, ukurannya jangan terlalu besar).' });
+        return res.status(200).json({ reply: 'Maaf, fotonya belum bisa saya baca. Coba kirim ulang ya (format JPG, PNG, atau WEBP, ukurannya jangan terlalu besar).' });
       }
-      // Model gambar: Gemini 3.8 Flash (Google AI Studio). Model 2.5 sudah tidak tersedia untuk pengguna baru. Model Groq Llama 4 Scout sudah dihentikan Groq (Juli 2026).
       const sysTxt = cleanMsgs.filter(m => m.role === 'system').map(m => m.content).join('\n');
       const percakapan = cleanMsgs.filter(m => m.role !== 'system');
       const vm = percakapan.map((m, i) => (i === percakapan.length - 1 && m.role === 'user')
@@ -174,7 +170,7 @@ isi file
       const kunciGemini = (process.env.GEMINI_API_KEY || '').trim();
       if (!kunciGemini) console.error('VISION: GEMINI_API_KEY belum terpasang, memakai Cloudflare');
       let visionErr = '';
-      const batasVision = T0 + 32000; // Gemini diberi waktu sampai detik ke-32; sisanya untuk cadangan Cloudflare (fungsi Vercel 60 dtk)
+      const batasVision = T0 + 32000;
       for (let coba = 1; coba <= 3 && kunciGemini; coba++) {
         const sisa = batasVision - Date.now();
         if (sisa < 8000) { visionErr = 'waktu habis, coba kirim lagi'; break; }
@@ -197,7 +193,6 @@ isi file
           const detail = (await r.text()).slice(0, 300).replace(/\s+/g, ' ');
           visionErr = 'status ' + r.status + ' - ' + detail.slice(0, 160);
           console.error('VISION: gagal ' + r.status + ' - ' + detail);
-          // 503 (sibuk) dan 429 (batas sementara): coba lagi sebentar
           if ((r.status === 503 || r.status === 429) && coba < 3) { await new Promise(res2 => setTimeout(res2, 1500 * coba)); continue; }
           break;
         } catch (e) {
@@ -206,7 +201,7 @@ isi file
           break;
         }
       }
-      // ===== CADANGAN: Cloudflare Workers AI (Llama 4 Scout / Mistral Small 3.1 bisa membaca gambar) =====
+      // ===== CADANGAN: Cloudflare Workers AI =====
       const cfAkunV = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
       const cfTokV = ((process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY || '').trim());
       if (cfAkunV && cfTokV) {
@@ -245,13 +240,12 @@ isi file
         }
       }
       console.error('VISION gagal (akhir):', visionErr);
-      return res.status(200).json({ reply: 'Wah, maaf, fotonya belum bisa saya baca saat ini. Coba kirim ulang sebentar lagi ya.' });
+      return res.status(200).json({ reply: 'Maaf, fotonya belum bisa saya baca saat ini. Coba kirim ulang sebentar lagi ya.' });
     }
 
     const isStream = body.stream === true || req.headers.accept?.includes('text/event-stream');
 
     async function tryOpenAI(url, key, model, timeoutMs, extraHeaders = {}) {
-      // Mode file: jawaban panjang, beri waktu lebih lama, tetapi jangan melewati batas fungsi (60 dtk)
       const sisaWaktu = T0 + 55000 - Date.now();
       if (sisaWaktu < 4000) return { ok: false };
       const tmo = Math.min(modeFile ? timeoutMs * 2.5 : timeoutMs, sisaWaktu);
@@ -301,6 +295,12 @@ isi file
     }
 
     async function sendText(text) {
+      if (typeof text === 'string') {
+        text = text.replace(/^(wah+[,.!\s]+)+/i, '');
+        text = text.replace(/dibangun di atas arsitektur GPT-4[^.]*\.?/gi, 'dijalankan sebagai Fahri Assistant.');
+        text = text.replace(/sebagai model bahasa (yang )?dibangun oleh OpenAI/gi, 'sebagai Fahri Assistant');
+        if (text) text = text.charAt(0).toUpperCase() + text.slice(1);
+      }
       if (isStream) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
         res.write(`data: ${JSON.stringify({ chunk: text })}\n\n`);
@@ -310,7 +310,7 @@ isi file
       return res.status(200).json({ reply: text + (text.includes('[[FILE:') ? '' : SUMBER) });
     }
 
-    // ===== 14 AI ANTRIAN - SEMUA AKTIF =====
+    // ===== 14 AI ANTRIAN =====
     // 1. GROQ - Utama, 8 detik
     if (process.env.GROQ_API_KEY) {
       for (const m of ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
@@ -318,8 +318,7 @@ isi file
         if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
       }
     }
-    // CLOUDFLARE WORKERS AI (cadangan setelah Groq) - 8 detik
-    // Memakai akun Cloudflare yang sudah ada: CLOUDFLARE_ACCOUNT_ID dan CLOUDFLARE_API_TOKEN (atau CLOUDFLARE_API_KEY)
+    // CLOUDFLARE WORKERS AI
     {
       const cfAcc = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
       const cfTok = ((process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY || '').trim());
@@ -359,9 +358,9 @@ isi file
       const r = await tryOpenAI('https://api.moonshot.ai/v1/chat/completions', process.env.KIMI_API_KEY, 'kimi-k2-0711-preview', 3000);
       if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
     }
-    // 6. GLM / ZHIPU - 3 detik
+    // 6. GLM / ZHIPU (Z.AI global) - 3 detik
     if (process.env.GLM_API_KEY) {
-      const r = await tryOpenAI('https://open.bigmodel.cn/api/paas/v4/chat/completions', process.env.GLM_API_KEY, 'glm-4.5-flash', 3000);
+      const r = await tryOpenAI('https://api.z.ai/api/paas/v4/chat/completions', process.env.GLM_API_KEY, 'glm-4.7-flash', 3000);
       if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
     }
     // 7. MINIMAX - 3 detik
@@ -418,18 +417,13 @@ isi file
       }
     }
 
-    // CADANGAN TERAKHIR - Pollinations, tanpa API Key, gratis
-    if (Date.now() - T0 < 48000) try {
-      const pc = new AbortController(); const pt = setTimeout(() => pc.abort(), 8000);
-      const pr = await fetch('https://text.pollinations.ai/' + encodeURIComponent(lastText), { headers: { 'Accept': 'text/plain' }, signal: pc.signal });
-      clearTimeout(pt);
-      if (pr.ok) {
-        const ptext = (await pr.text()).trim();
-        if (ptext) return await sendText(ptext);
-      }
+    // CADANGAN TERAKHIR - Pollinations via gen.pollinations.ai (butuh POLLINATIONS_API_KEY)
+    if (process.env.POLLINATIONS_API_KEY && Date.now() - T0 < 48000) try {
+      const r = await tryOpenAI('https://gen.pollinations.ai/v1/chat/completions', process.env.POLLINATIONS_API_KEY, 'openai-fast', 8000);
+      if (r.ok) { if (isStream) return await sendStream(r.stream); return await sendText(r.text); }
     } catch {}
     return await sendText('Maaf, semua layanan AI sedang sibuk. Coba kirim lagi pertanyaan yang sama sebentar lagi ya.');
   } catch (e) {
     return res.status(200).json({ reply: 'Maaf, server sedang sibuk. Coba lagi sebentar ya.' });
   }
-                     }
+}
