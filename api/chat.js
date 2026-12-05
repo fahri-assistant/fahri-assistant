@@ -395,4 +395,4 @@ isi file
           }
           const d = await r.json();
           let text = d?.choices?.[0]?.message?.content || '';
-          text = text.replace(/
+          text = text.replace(/<\s*think\s*>[\s\S]*?<\s*\/\s*think\s*>/gi, '').trim();
