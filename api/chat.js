@@ -15,8 +15,15 @@ function terlaluBanyak(req, nama, maks, jendelaMs) {
 export const config = { maxDuration: 60 };
 
 // ===== PENCARIAN WEB (Firecrawl) =====
-const RE_CARI = /\b(berita|news|terbaru|terkini|hari ini|sekarang|barusan|kemarin|besok|skor|hasil (?:pertandingan|laga|liga)|jadwal|klasemen|harga|kurs|rilis|update|live|2026|2027|pemenang|menang|kalah|bola|liga|timnas|saham|cuaca)\b/i;
-function perluCari(teks) { return RE_CARI.test(String(teks || '')); }
+const RE_CARI = /\b(berita|news|terbaru|terkini|hari ini|sekarang|barusan|kemarin|besok|skor|bertanding|pertandingan|hasil (?:laga|liga)|jadwal|klasemen|harga|kurs|rilis|update|live|2026|2027|pemenang|menang|kalah|bola|liga|timnas|saham|cuaca)\b/i;
+const RE_ORANG = /\b(berasal|asalnya|asal daerah|kelahiran|lahir di|tanggal lahir|umurnya|usianya|tinggi badannya|klubnya|timnya|kewarganegaraan)\b/i;
+function perluCari(teks) { const t = String(teks || ''); return RE_CARI.test(t) || RE_ORANG.test(t); }
+// Pertanyaan tanggal/jam biasa dijawab dari jam server, tidak perlu mencari di web
+function hanyaTanyaWaktu(teks) {
+  const t = String(teks || '');
+  return t.length < 60 && /\b(tanggal berapa|hari apa|jam berapa|pukul berapa|tahun berapa|bulan apa)\b/i.test(t)
+    && !/\b(main|bertanding|jadwal|pertandingan|skor|laga|rilis|libur|sholat|salat|buka|tutup|cuaca)\b/i.test(t);
+}
 
 async function cariWeb(query, key) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), 9000);
@@ -24,13 +31,14 @@ async function cariWeb(query, key) {
     const r = await fetch('https://api.firecrawl.dev/v2/search', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: String(query).slice(0, 300), limit: 6 }),
+      body: JSON.stringify({ query: String(query).slice(0, 300), limit: 8 }),
       signal: c.signal
     });
     if (!r.ok) return [];
     const j = await r.json();
     const web = (j && j.data && j.data.web) || [];
-    return web.slice(0, 6).map(w => ({
+    const buruk = /(^|\.)(facebook|instagram|tiktok|pinterest|twitter|x|threads)\.com$/i;
+    return web.filter(w => { try { return !buruk.test(new URL(String(w.url || '')).hostname); } catch (e) { return false; } }).slice(0, 6).map(w => ({
       title: String(w.title || w.url || '').slice(0, 160),
       url: String(w.url || ''),
       snippet: String(w.description || w.snippet || w.markdown || '').replace(/\s+/g, ' ').slice(0, 900)
@@ -39,13 +47,15 @@ async function cariWeb(query, key) {
   finally { clearTimeout(t); }
 }
 
-function konteksCari(hasil) {
+function konteksCari(hasil, tanggal) {
   return [
-    'HASIL PENCARIAN WEB TERKINI (tanggal hari ini ada di bagian WAKTU SAAT INI). Aturan memakai hasil ini:',
+    'HASIL PENCARIAN WEB TERKINI. Tanggal hari ini: ' + (tanggal || '(lihat WAKTU SAAT INI)') + '. Aturan memakai hasil ini:',
     '- Untuk fakta yang bisa berubah (pemain dan klubnya saat ini, susunan tim, skor, pencetak gol, jabatan, harga), pakai HANYA yang tertulis di hasil ini, bukan ingatanmu karena bisa usang.',
     '- Jika hasil tidak memuat jawabannya, atau tidak jelas kapan kejadiannya, katakan terus terang bahwa datanya belum ditemukan. Jangan menebak dan jangan mengisi dari ingatan.',
     '- Perhatikan tanggal atau musim di setiap hasil; jangan mencampur peristiwa dari waktu yang berbeda.',
-    '- Sebut sumbernya dengan nama situs.',
+    '- Bandingkan tanggal setiap peristiwa dengan tanggal hari ini. Peristiwa yang tanggalnya SETELAH hari ini adalah jadwal mendatang, bukan yang sudah terjadi. "Terakhir bertanding" atau "hasil terakhir" berarti pertandingan terakhir yang SUDAH selesai (tanggalnya sebelum atau pada hari ini); "berikutnya" atau "selanjutnya" berarti jadwal mendatang.',
+    '- Jangan menulis "(sumber: ...)" atau penanda rujukan seperti [1] atau 【1】 di dalam jawaban; aplikasi menampilkan daftar sumber sendiri. Sebut nama situs hanya bila sumber saling berbeda.',
+    '- Jika jam disebut dalam zona waktu lain (ET, GMT, dan sebagainya), tulis zonanya atau ubah ke WIB.',
     '- Jika hasil saling bertentangan, katakan bahwa sumbernya berbeda; jangan memilih salah satu secara diam-diam.',
     '- Jangan menambahkan nama, angka, skor, atau tanggal yang tidak tertulis di hasil.',
     ''
@@ -126,7 +136,7 @@ const PROMPT_NIAT = [
   'Pilihan:',
   '- chat: percakapan, pertanyaan, penjelasan, saran, terjemahan, hitungan, atau tulisan pendek yang cukup dijawab di layar.',
   '- kode: menulis, menjelaskan, atau memperbaiki kode, program, query, atau perintah teknis; masalah pemrograman.',
-  '- cari_web: butuh fakta terkini atau yang bisa berubah seiring waktu dan mungkin tidak diketahui model: berita; skor, hasil pertandingan, pencetak gol, klasemen, jadwal; pemain atau pelatih beserta klub mereka saat ini, transfer, susunan tim; harga, kurs; rilis atau versi terbaru; siapa yang sedang menjabat; cuaca. Termasuk pertanyaan yang menyiratkan waktu dekat tanpa menyebut tanggal (kemarin, semalam, tadi, minggu ini).',
+  '- cari_web: butuh fakta terkini atau yang bisa berubah seiring waktu dan mungkin tidak diketahui model: data diri orang tertentu (asal daerah, tempat dan tanggal lahir, umur, klub) kecuali tokoh yang sangat terkenal, termasuk pertanyaan lanjutan tentang orang itu (misalnya "dia berasal dari mana"); berita; skor, hasil pertandingan, pencetak gol, klasemen, jadwal; pemain atau pelatih beserta klub mereka saat ini, transfer, susunan tim; harga, kurs; rilis atau versi terbaru; siapa yang sedang menjabat; cuaca. Termasuk pertanyaan yang menyiratkan waktu dekat tanpa menyebut tanggal (kemarin, semalam, tadi, minggu ini).',
   '- buat_file: pengguna menginginkan dokumen atau berkas jadi untuk dipakai atau diunduh (surat, laporan, CV, proposal, tabel atau Excel, PDF, Word, catatan), bukan sekadar jawaban singkat. Termasuk revisi atas file yang baru dibuat AI.',
   '- perbaiki_file: HANYA jika ada file terlampir dan pengguna ingin file itu diperiksa, diperbaiki, diubah, atau dirapikan.',
   '- gambar: pengguna ingin AI MENGGAMBAR atau membuat gambar baru (ilustrasi, foto, logo, poster, wallpaper, desain visual). Bukan jika gambar hanya topik pembicaraan atau bagian dari kode atau dokumen.',
@@ -143,7 +153,7 @@ const PROMPT_NIAT = [
   '',
   'Balas HANYA satu baris JSON tanpa teks lain: {"niat":"...","prompt":"...","kueri":"..."}',
   '"prompt" diisi HANYA untuk niat gambar: deskripsi visual lengkap dalam bahasa Inggris untuk generator gambar. Pertahankan semua detail dari pengguna (objek, gaya, warna, suasana) dan tulisan yang harus muncul di gambar persis seperti aslinya; buang kata perintah seperti "buatkan". Untuk niat lain, "prompt" kosong.',
-  '"kueri" diisi HANYA untuk niat cari_web: kueri pencarian web yang singkat dan spesifik (maksimal 12 kata) dalam bahasa yang paling cocok untuk mencari. Ubah penanda waktu relatif (kemarin, semalam, tadi, minggu ini, bulan lalu) menjadi tanggal atau bulan dan tahun sebenarnya berdasarkan "Tanggal hari ini", dan sertakan nama lengkap tim, liga, atau orang yang disebut. Untuk niat lain, "kueri" kosong.'
+  '"kueri" diisi HANYA untuk niat cari_web: kueri pencarian web yang singkat dan spesifik (maksimal 12 kata) dalam bahasa yang paling cocok untuk mencari. Ubah penanda waktu relatif (kemarin, semalam, tadi, minggu ini, bulan lalu) menjadi tanggal atau bulan dan tahun sebenarnya berdasarkan "Tanggal hari ini", dan sertakan nama lengkap tim, liga, atau orang yang disebut. Jika pesan memakai kata ganti (dia, mereka, itu, klubnya), ganti dengan nama sebenarnya dari percakapan sebelumnya atau dari kutipan [Membalas]. Untuk niat lain, "kueri" kosong.'
 ].join('\n');
 
 async function tentukanNiat(req, res) {
@@ -257,6 +267,8 @@ GAYA BAHASA:
 ATURAN ISI:
 - Prioritaskan PERTANYAAN TERAKHIR pengguna dan jangan melenceng ke topik lama yang tidak diminta
 - DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Kalau tidak tahu, katakan "Saya belum yakin, tapi sejauh yang saya ketahui..."
+- Frasa seperti "orang mana" atau "asalnya mana" menanyakan asal daerah atau kewarganegaraan, bukan nama orang.
+- Untuk fakta tentang orang tertentu (asal daerah, tempat dan tanggal lahir, umur, klub, jabatan) yang tidak ada di percakapan atau hasil pencarian, jangan menjawab dari dugaan; katakan bahwa kamu belum yakin.
 - Kalau pengguna bertanya kamu model apa atau apakah kamu GPT-4, ChatGPT, atau buatan OpenAI: kamu adalah Fahri Assistant yang dikembangkan oleh Fahri Al; JANGAN PERNAH mengaku sebagai GPT-4, ChatGPT, atau buatan OpenAI. Jika ditanya mesin AI yang dipakai, jawab bahwa kamu tidak tahu persisnya karena bisa berganti-ganti; jangan menyebut nama model apa pun.
 - Pertanyaan biasa cukup dijawab 2-5 kalimat. Jawaban panjang hanya bila pengguna meminta penjelasan detail, langkah-langkah, atau kode
 - Jangan menutup dengan basa-basi ("Semoga membantu", "Jika ada pertanyaan lain...") dan jangan mengulang pertanyaan pengguna
@@ -336,9 +348,11 @@ isi file
 
     let hasilCari = [];
     const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
-    if (firecrawlKey && !modeCariUI && (paksaCari || niat === 'cari_web' || ((!niat || niat === 'chat') && perluCari(teksTanya)))) {
-      hasilCari = await cariWeb(kueriAI || teksTanya, firecrawlKey);
-      if (hasilCari.length) cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: konteksCari(hasilCari) });
+    if (firecrawlKey && !modeCariUI && (paksaCari || (!hanyaTanyaWaktu(teksTanya) && (niat === 'cari_web' || ((!niat || niat === 'chat') && perluCari(teksTanya)))))) {
+      const mKutip = /^\s*\[Membalas: "([\s\S]*?)"\]\n/.exec(String(lastText));
+      const kueriCadangan = (mKutip && teksTanya.trim().length < 60) ? (mKutip[1].replace(/\s+/g, ' ').slice(0, 120) + ' ' + teksTanya.trim()) : teksTanya;
+      hasilCari = await cariWeb(kueriAI || kueriCadangan, firecrawlKey);
+      if (hasilCari.length) cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: konteksCari(hasilCari, tanggalSingkat(body.tz)) });
       else cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: 'PENCARIAN WEB sudah dilakukan tetapi tidak menemukan hasil yang relevan. Jangan menjawab fakta terkini (skor, pencetak gol, klub pemain, jabatan, harga) dari ingatan: katakan belum menemukan datanya dan sarankan pengguna menyebut detail seperti nama tim, tanggal, atau kompetisi.' });
     }
     const SUMBER = daftarSumber(hasilCari);
@@ -490,6 +504,11 @@ isi file
         text = text.replace(/^(wah+[,.!\s]+)+/i, '');
         text = text.replace(/dibangun di atas arsitektur GPT-4[^.]*\.?/gi, 'dijalankan sebagai Fahri Assistant.');
         text = text.replace(/sebagai model bahasa (yang )?dibangun oleh OpenAI/gi, 'sebagai Fahri Assistant');
+        if (hasilCari.length && !text.includes('[[FILE:')) {
+          text = text.replace(/\s*[\(（]\s*sumber\s*:[^)）\n]*[\)）]/gi, '')
+                     .replace(/\s*[–—-]\s*sumber\s*:\s*[^.\n]*/gi, '')
+                     .replace(/\s*(?:【\d+(?:[,，]\s*\d+)*】|\[\d+(?:,\s*\d+)*\])/g, '');
+        }
         if (text) text = text.charAt(0).toUpperCase() + text.slice(1);
       }
       if (isStream) {
