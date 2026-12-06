@@ -120,7 +120,7 @@ body:has(.drawer.open) .header.collapsed .menu-btn::after{left:11px;top:17px}
 .bubble.ai::before{content:"";position:absolute;left:-38px;top:0;width:28px;height:28px;border-radius:8px;background:var(--ikon) center/cover;box-shadow:0 6px 12px -6px rgba(27,32,80,.55)}
 .bubble.ai + .bubble.user{margin-top:10px}
 .bubble img{max-width:100%;border-radius:12px}
-.tts-btn,.tts-button,button[class*="tts"],button[onclick*="speakText"],.f-mic-hapus,.bubble.ai .f-bubble-tools,.bubble.ai .ai-actions,.bubble.user .f-tools,.bubble.user .f-bubble-tools,.bubble.user .ai-actions{display:none!important}
+.tts-btn,.tts-button,button[class*="tts"],button[onclick*="speakText"],.f-mic-hapus,.bubble.ai .f-bubble-tools,.bubble.user .f-tools,.bubble.user .f-bubble-tools,.bubble.user .ai-actions{display:none!important}
 .bubble.ai .f-tools{display:flex;gap:2px 14px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid var(--garis2)}
 .bubble.ai .f-tools button{padding:3px 0;background:none;border:0;border-radius:0;color:var(--redup);font:500 12px var(--ui);white-space:normal}
 .bubble.ai .f-tools button:active{color:var(--aksen)}
@@ -355,7 +355,7 @@ p=p.replace(/&nbsp;/gi,' ').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'"
 p=p.split('\n').map(function(l){return l.replace(/<br\s*\/?>/gi,l.indexOf('|')>=0?' ':'\n');}).join('\n');
 p=p.replace(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi,'[$2]($1)').replace(/<\/?(b|strong)>/gi,'**').replace(/<hr\s*\/?>/gi,'\n---\n').replace(/<li[^>]*>/gi,'\n- ').replace(/<\/(p|div|ul|ol|h[1-6]|tr|table|blockquote)>/gi,'\n').replace(/<\/?(p|div|span|ul|ol|li|em|i|u|h[1-6]|table|thead|tbody|tr|td|th|font|center|small|big|sup|sub|section|article|blockquote)(\s[^>]*)?\/?>/gi,'');
 return p.replace(/[\u200b\u200c\u200d\ufeff]/g,'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n');}).join('');}
-function renderMarkdown(t){var blok=[];let text=bersihTag(t).replace(/```[^\n`]*\n?([\s\S]*?)(?:```|$)/g,function(_,c){blok.push(c.replace(/\n+$/,''));return '\n\u0000K'+(blok.length-1)+'\u0000\n';});
+function renderMarkdown(t){t=String(t||'').replace(/\n\n?Sumber:\n[\s\S]*$/,'');var blok=[];let text=bersihTag(t).replace(/```[^\n`]*\n?([\s\S]*?)(?:```|$)/g,function(_,c){blok.push(c.replace(/\n+$/,''));return '\n\u0000K'+(blok.length-1)+'\u0000\n';});
 text=esc(text).replace(/^\s+|\s+$/g,'').replace(/\n{3,}/g,'\n\n');const lines=text.split('\n');let out='',i=0;const sep=/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;const sel=function(l){return l.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(function(s){return s.trim()})};
 while(i<lines.length){if(lines[i].indexOf('|')>=0&&lines[i+1]&&lines[i+1].indexOf('|')>=0&&sep.test(lines[i+1])){out+='<div class="f-tbl"><table><tr>'+sel(lines[i]).map(function(h){return '<th>'+h+'</th>'}).join('')+'</tr>';i+=2;while(i<lines.length&&lines[i].indexOf('|')>=0){out+='<tr>'+sel(lines[i]).map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>';i++}out+='</table></div>\n';continue}out+=lines[i]+'\n';i++}
 text=out;text=text.replace(/^#{1,6}\s*(.+)$/gm,'<h3>$1</h3>');text=text.replace(/^(-{3,}|\*{3,})$/gm,'<hr>');text=text.replace(/^(\s*)[*-]\s+/gm,'$1• ');
@@ -430,6 +430,24 @@ window.__f_failBubble = function(b,msg){
  rb.onclick=function(){ b.innerHTML=''; b.textContent='Sedang memproses jawaban...'; window.__f_askAI(b); };
  b.appendChild(rb);
 };
+window.__f_tambahSumber = function(bubble, list){
+  if(!bubble || !list || !list.length) return;
+  var wrap = document.createElement('div'); wrap.className = 'f-sumber';
+  wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--garis2)';
+  list.slice(0,4).forEach(function(s){
+    var a = document.createElement('a');
+    a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = s.url;
+    a.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:99px;background:var(--bulat);color:inherit;text-decoration:none;font-size:12px;line-height:1.2;max-width:100%';
+    var ic = document.createElement('img');
+    ic.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(s.host) + '&sz=32';
+    ic.alt = ''; ic.width = 14; ic.height = 14; ic.style.cssText = 'border-radius:3px;flex:none';
+    ic.onerror = function(){ ic.remove(); };
+    var t = document.createElement('span'); t.textContent = s.nama;
+    t.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    a.appendChild(ic); a.appendChild(t); wrap.appendChild(a);
+  });
+  bubble.appendChild(wrap);
+};
 window.__f_askAI = async function(loading2){
   try{
       var r = await fetch('https://fahri-assistant.vercel.app/api/chat',{method:'POST',headers:window.__f_authHeaders(),body:JSON.stringify({messages:history.filter(function(m){ return m && !m.edit && typeof m.content==='string' && !/header\s*\{|\.bubble\.(ai|user)\s*\{|Image refused/i.test(m.content); }).slice(-6).map(function(m){ return {role:m.role, content:m.content.slice(0, /^\[Membalas: "/.test(m.content) ? 20000 : 1800)}; }), image: window.__f_pendingImg || undefined, tz: (function(){ try{ return Intl.DateTimeFormat().resolvedOptions().timeZone; }catch(e){ return undefined; } })(), niat: (function(){ var n=window.__f_niatSekarang; window.__f_niatSekarang=''; return n||undefined; })(), kueri: (function(){ var k=window.__f_kueriSekarang; window.__f_kueriSekarang=''; return k||undefined; })(), mode: (function(){ try{ return localStorage.getItem('fahri_mode')||'chat'; }catch(e){ return 'chat'; } })(), coding: (function(){ try{ return localStorage.getItem('fahri_coding')==='1'; }catch(e){ return false; } })()})});
@@ -444,6 +462,7 @@ window.__f_askAI = async function(loading2){
         b.onclick=function(){ speakText(b,shown) }; loading2.appendChild(b);
         if(AC) AC(loading2, function(){ return shown; });
         if(AS) AS(loading2);
+        try{ window.__f_tambahSumber(loading2, d.sumber); }catch(e){}
       };
       if(TI){ TI(loading2, html, reply, doneFn); } else { loading2.innerHTML=html; doneFn(); }
       history.push({role:'assistant',content:reply}); saveHistory(); saveLog('assistant',reply);
@@ -1529,7 +1548,7 @@ function bersih(){
   chat.querySelectorAll('.bubble.ai').forEach(function(b){
  if(b.closest('#welcome')) return;
  if(!b.querySelector('.typing-cursor') && b.dataset.fSig===(b.textContent.length+':'+b.childElementCount+':0')) return;
-    b.querySelectorAll('.f-bubble-tools, .ai-actions').forEach(function(t){ t.remove(); });
+    b.querySelectorAll('.f-bubble-tools').forEach(function(t){ t.remove(); });
     var tools=b.querySelectorAll(':scope > .f-tools');
     for(var i=1;i<tools.length;i++){ tools[i].remove(); }
     var clone=b.cloneNode(true);
