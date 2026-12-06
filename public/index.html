@@ -3388,6 +3388,114 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 window.__f_balas_uji={untukKirim:untukKirim};
 })();
 </script>
+<script>
+/* === BALAS PESAN TERTENTU (v2) === */
+(function(){
+if(window.__fahriBalas) return; window.__fahriBalas=true;
+var MAKS=18000;
+function untukKirim(t){ return String(t||'').replace(/\r/g,'').replace(/"/g,"'").replace(/\n{3,}/g,'\n\n').trim().slice(0,MAKS); }
+function kolom(){ return document.getElementById('input')||document.querySelector('input[placeholder*="Tanya"],textarea[placeholder*="Tanya"]'); }
+try{
+  var css=document.createElement('style'); css.setAttribute('data-f-balas','1');
+  css.textContent='.f-balas-wrap{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;white-space:normal}'
+    +'.bubble.ai .f-balas-wrap{border-top:1px solid var(--garis2);padding-top:8px}'
+    +'.bubble.user .f-balas-wrap{justify-content:flex-end;margin-top:6px}'
+    +'.f-balas-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 11px;border-radius:99px;border:1px solid var(--garis);background:transparent;color:var(--redup);font:500 12px var(--ui);cursor:pointer;white-space:nowrap}'
+    +'.bubble.ai .f-balas-btn:hover{color:var(--aksen);border-color:var(--aksen)}'
+    +'.bubble.user .f-balas-btn{border-color:rgba(255,255,255,.28);color:inherit;opacity:.92;background:rgba(255,255,255,.10)}'
+    +'.bubble.user .f-balas-btn:hover{opacity:1;background:rgba(255,255,255,.18)}'
+    +'#f-balas-bar{border-radius:12px}';
+  document.head.appendChild(css);
+}catch(e){}
+window.__f_batalBalas=function(){ window.__f_balas=null; var b=document.getElementById('f-balas-bar'); if(b) b.remove(); };
+window.__f_mulaiBalas=function(teks, dari){
+  var t=untukKirim(teks); if(!t) return;
+  var d=(dari==='user')?'user':'ai';
+  window.__f_balas={teks:t, dari:d};
+  var lama=document.getElementById('f-balas-bar'); if(lama) lama.remove();
+  var inp=kolom(); if(!inp||!inp.parentElement||!inp.parentElement.parentNode) return;
+  var bar=document.createElement('div'); bar.id='f-balas-bar'; bar.className='f-vision-bar';
+  bar.style.cssText='display:flex;flex-wrap:nowrap;align-items:center;gap:8px';
+  bar.title=t;
+  var isi=document.createElement('div');
+  isi.style.cssText='flex:1;min-width:0;font-size:12px;border-left:3px solid currentColor;padding:2px 8px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+  isi.textContent=(d==='user'?'↩ Membalas pesanmu: ':'↩ Membalas jawaban AI: ')+t.replace(/\s+/g,' ').slice(0,160);
+  var x=document.createElement('button'); x.type='button'; x.textContent='✖'; x.setAttribute('aria-label','Batalkan balasan');
+  x.style.cssText='padding:6px 10px;border-radius:99px;border:1px solid var(--garis);background:transparent;color:inherit;cursor:pointer';
+  x.onclick=window.__f_batalBalas;
+  bar.appendChild(isi); bar.appendChild(x);
+  inp.parentElement.parentNode.insertBefore(bar,inp.parentElement);
+  try{ inp.focus(); }catch(e){}
+};
+function ambilTeksBubble(b){
+  try{
+    var c=b.cloneNode(true);
+    c.querySelectorAll('.f-balas-wrap,.f-tools,.ai-actions,.f-bubble-tools,.tts-btn,.f-titik,button,select,.suggest-wrap,.f-kutip,[data-f-kutip]').forEach(function(e){ e.remove(); });
+    var divs=c.querySelectorAll('div');
+    for(var i=0;i<divs.length;i++){
+      var d=divs[i], tx=(d.textContent||'').trim();
+      if(tx.indexOf('↩')===0 && ((d.getAttribute('style')||'').indexOf('border-left')!==-1)) d.remove();
+    }
+    var adaFoto=!!c.querySelector('img');
+    c.querySelectorAll('img').forEach(function(e){ e.remove(); });
+    var teks=(c.innerText||c.textContent||'').trim();
+    var baris=teks.split('\n');
+    if(baris.length && baris[0].trim().indexOf('↩')===0) baris.shift();
+    teks=baris.join('\n').trim();
+    if(!teks && adaFoto) teks='[Foto]';
+    return teks;
+  }catch(e){ return ''; }
+}
+window.__f_ambilTeksBubble=ambilTeksBubble;
+function pasangBalas(b){
+  try{
+    if(!b||!b.classList||!b.classList.contains('bubble')) return;
+    if(b.closest('#welcome')) return;
+    if(b.querySelector('.f-balas-wrap')) return;
+    if(b.querySelector('.f-titik')) return;
+    var teks=ambilTeksBubble(b);
+    if(!teks) return;
+    if(/^Sedang memproses jawaban/.test(teks)) return;
+    if(/^Sedang memproses/.test(teks) && teks.length<80) return;
+    var isUser=b.classList.contains('user');
+    var w=document.createElement('div'); w.className='f-balas-wrap';
+    var k=document.createElement('button'); k.type='button'; k.className='f-balas-btn'; k.textContent='↩ Balas';
+    k.setAttribute('aria-label', isUser?'Balas pesan ini':'Balas jawaban ini');
+    k.onclick=function(ev){ if(ev) ev.stopPropagation(); window.__f_mulaiBalas(ambilTeksBubble(b), isUser?'user':'ai'); };
+    w.appendChild(k); b.appendChild(w);
+  }catch(e){}
+}
+window.__f_pasangBalas=pasangBalas;
+function pasangSemua(){
+  try{
+    var chat=document.getElementById('chat'); if(!chat) return;
+    chat.querySelectorAll('.bubble.ai, .bubble.user').forEach(function(b){ pasangBalas(b); });
+  }catch(e){}
+}
+window.__f_pasangBalasSemua=pasangSemua;
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',pasangSemua); else pasangSemua();
+setTimeout(pasangSemua, 300);
+setTimeout(pasangSemua, 1500);
+setInterval(pasangSemua, 2000);
+try{
+  var chatEl=document.getElementById('chat');
+  if(chatEl && window.MutationObserver){
+    var mo=new MutationObserver(function(muts){
+      var perlu=false;
+      for(var i=0;i<muts.length;i++){
+        var m=muts[i];
+        if(m.type==='childList' && m.addedNodes && m.addedNodes.length) { perlu=true; break; }
+        if(m.type==='characterData') { perlu=true; break; }
+      }
+      if(perlu) setTimeout(pasangSemua, 60);
+    });
+    mo.observe(chatEl,{childList:true,subtree:true,characterData:true});
+  }
+}catch(e){}
+document.addEventListener('keydown',function(e){ if(e.key==='Escape' && window.__f_balas) window.__f_batalBalas(); });
+window.__f_balas_uji={untukKirim:untukKirim, ambilTeksBubble:ambilTeksBubble, pasangBalas:pasangBalas, pasangSemua:pasangSemua};
+})();
+</script>
 
 </body>
 </html>
