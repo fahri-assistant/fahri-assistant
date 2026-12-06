@@ -121,9 +121,10 @@ body:has(.drawer.open) .header.collapsed .menu-btn::after{left:11px;top:17px}
 .bubble.ai + .bubble.user{margin-top:10px}
 .bubble img{max-width:100%;border-radius:12px}
 .tts-btn,.tts-button,button[class*="tts"],button[onclick*="speakText"],.f-mic-hapus,.bubble.ai .f-bubble-tools,.bubble.ai .ai-actions,.bubble.user .f-tools,.bubble.user .f-bubble-tools,.bubble.user .ai-actions{display:none!important}
-.bubble.ai .f-tools{display:flex;gap:2px 14px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid var(--garis2)}
-.bubble.ai .f-tools button{padding:3px 0;background:none;border:0;border-radius:0;color:var(--redup);font:500 12px var(--ui);white-space:normal}
-.bubble.ai .f-tools button:active{color:var(--aksen)}
+.bubble.ai .f-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--garis2)}
+.bubble.ai .f-tools button{width:32px;height:32px;padding:0;margin:0;border:0;border-radius:50%;background:var(--bulat);color:var(--redup);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:background .15s,color .15s}
+.bubble.ai .f-tools button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.bubble.ai .f-tools button:active{color:var(--aksen);background:var(--lembut)}
 .f-titik{display:inline-flex;gap:4px;margin-right:8px;vertical-align:middle}
 .f-titik i{width:5px;height:5px;border-radius:50%;background:var(--aksen);animation:lompat 1.1s ease-in-out infinite}
 .f-titik i:nth-child(2){animation-delay:.15s}.f-titik i:nth-child(3){animation-delay:.3s}
@@ -1570,19 +1571,26 @@ function bersih(){
     }
     if(!b.querySelector('.f-tools') && tx.length>3 && tx.indexOf('Fahri lagi')!==0 && !/^(Maaf,|Mohon maaf,|😕|⚠️|✨ Lagi mengedit|✨ Foto sedang diproses|✅ Selesai diedit|Tidak ada koneksi|Gambar sedang dibuat|Sedang memproses jawaban)/.test(tx)){
       var wrap=document.createElement('div'); wrap.className='f-tools';
-      var b1=document.createElement('button'); b1.textContent='📌 Simpan';
-      b1.onclick=function(){ try{ var arr=JSON.parse(localStorage.getItem('fahri_simpan')||'[]'); arr.push(tx); localStorage.setItem('fahri_simpan', JSON.stringify(arr)); b1.textContent='✅ Tersimpan'; }catch(e){} };
-      var b2=document.createElement('button'); b2.textContent='🔊 Bacakan';
-      b2.onclick=function(){ try{ window.__f_bicara(tx); }catch(e){} };
-      var b3=document.createElement('button'); b3.textContent='🔖 Bookmark';
-      b3.onclick=function(){ try{ var arr2=JSON.parse(localStorage.getItem('fahri_bookmark')||'[]'); arr2.push(tx); localStorage.setItem('fahri_bookmark', JSON.stringify(arr2)); b3.textContent='✅ Bookmark'; }catch(e){} };
- var b4=document.createElement('button'); b4.textContent='📋 Salin';
- b4.onclick=function(){ window.__f_salin(tx,function(ok){ b4.textContent=ok?'✅ Tersalin':'⚠️ Gagal'; setTimeout(function(){ b4.textContent='📋 Salin'; },1600); }); };
- var b5=document.createElement('button'); b5.textContent='🌐 Cek terbaru';
- b5.onclick=function(){ try{ if(window.__f_cekTerbaru) window.__f_cekTerbaru(b); }catch(e){} };
- var b6=document.createElement('button'); b6.textContent='↩ Balas';
- b6.onclick=function(){ try{ if(window.__f_mulaiBalas) window.__f_mulaiBalas(tx); }catch(e){} };
- wrap.appendChild(b6); wrap.appendChild(b2); wrap.appendChild(b4); wrap.appendChild(b5); wrap.appendChild(b1); wrap.appendChild(b3);
+      var IK={
+        balas:'<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+        suara:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+        salin:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        web:'<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+        pin:'<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>',
+        tanda:'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+        cek:'<polyline points="20 6 9 17 4 12"/>',
+        x:'<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'
+      };
+      var svg=function(n){ return '<svg viewBox="0 0 24 24" aria-hidden="true">'+IK[n]+'</svg>'; };
+      var tmb=function(n,j,aksi){ var x=document.createElement('button'); x.type='button'; x.title=j; x.setAttribute('aria-label',j); x.innerHTML=svg(n); x.onclick=function(){ aksi(x); }; return x; };
+      var tanda=function(x,n,j,pulih){ var h0=x.innerHTML,t0=x.title; x.innerHTML=svg(n); x.title=j; x.setAttribute('aria-label',j); if(pulih) setTimeout(function(){ x.innerHTML=h0; x.title=t0; x.setAttribute('aria-label',t0); },1600); };
+      var b6=tmb('balas','Balas',function(){ try{ if(window.__f_mulaiBalas) window.__f_mulaiBalas(tx); }catch(e){} });
+      var b2=tmb('suara','Bacakan',function(){ try{ window.__f_bicara(tx); }catch(e){} });
+      var b4=tmb('salin','Salin',function(x){ window.__f_salin(tx,function(ok){ tanda(x,ok?'cek':'x',ok?'Tersalin':'Gagal menyalin',true); }); });
+      var b5=tmb('web','Cek terbaru',function(){ try{ if(window.__f_cekTerbaru) window.__f_cekTerbaru(b); }catch(e){} });
+      var b1=tmb('pin','Simpan',function(x){ try{ var arr=JSON.parse(localStorage.getItem('fahri_simpan')||'[]'); arr.push(tx); localStorage.setItem('fahri_simpan', JSON.stringify(arr)); tanda(x,'cek','Tersimpan',false); }catch(e){} });
+      var b3=tmb('tanda','Bookmark',function(x){ try{ var arr2=JSON.parse(localStorage.getItem('fahri_bookmark')||'[]'); arr2.push(tx); localStorage.setItem('fahri_bookmark', JSON.stringify(arr2)); tanda(x,'cek','Di-bookmark',false); }catch(e){} });
+      wrap.appendChild(b6); wrap.appendChild(b2); wrap.appendChild(b4); wrap.appendChild(b5); wrap.appendChild(b1); wrap.appendChild(b3);
       b.appendChild(wrap);
  }
  b.dataset.fSig=b.textContent.length+':'+b.childElementCount+':'+(b.querySelector('.typing-cursor')?1:0);
