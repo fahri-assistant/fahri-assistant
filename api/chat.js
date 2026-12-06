@@ -33,7 +33,7 @@ async function cariWeb(query, key) {
     return web.slice(0, 6).map(w => ({
       title: String(w.title || w.url || '').slice(0, 160),
       url: String(w.url || ''),
-      snippet: String(w.description || w.snippet || w.markdown || '').replace(/\s+/g, ' ').slice(0, 600)
+      snippet: String(w.description || w.snippet || w.markdown || '').replace(/\s+/g, ' ').slice(0, 900)
     })).filter(w => w.url);
   } catch (e) { return []; }
   finally { clearTimeout(t); }
@@ -46,14 +46,32 @@ function konteksCari(hasil) {
     '- Jika hasil tidak memuat jawabannya, atau tidak jelas kapan kejadiannya, katakan terus terang bahwa datanya belum ditemukan. Jangan menebak dan jangan mengisi dari ingatan.',
     '- Perhatikan tanggal atau musim di setiap hasil; jangan mencampur peristiwa dari waktu yang berbeda.',
     '- Sebut sumbernya dengan nama situs.',
+    '- Jika ada hasil yang saling bertentangan, sebut bahwa sumbernya berbeda dan jangan memilih sendiri.',
+    '- Jangan menambah nama, angka, atau tanggal yang tidak tertulis di hasil.',
     ''
   ].join('\n') +
     hasil.map((h, i) => (i + 1) + '. ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
+const NAMA_SITUS = { 'kompas': 'Kompas', 'detik': 'Detik', 'cnnindonesia': 'CNN Indonesia', 'tempo': 'Tempo', 'antaranews': 'Antara', 'kumparan': 'kumparan', 'tribunnews': 'Tribunnews', 'bbc': 'BBC', 'liputan6': 'Liputan6', 'kontan': 'Kontan', 'cnbcindonesia': 'CNBC Indonesia', 'wikipedia': 'Wikipedia' };
+function namaSitus(host) {
+  const bagian = host.split('.');
+  const inti = (bagian.length >= 3 && /^(co|go|ac|or|net|web|id)$/.test(bagian[bagian.length - 2])) ? bagian[bagian.length - 3] : bagian[0];
+  if (NAMA_SITUS[inti]) return NAMA_SITUS[inti];
+  return inti.charAt(0).toUpperCase() + inti.slice(1);
+}
+// Hasilnya daftar objek { nama, host, url }; aplikasi menampilkannya sebagai ikon kecil + nama situs.
 function daftarSumber(hasil) {
-  if (!hasil || !hasil.length) return '';
-  return '\n\nSumber:\n' + hasil.map((h, i) => (i + 1) + '. [' + String(h.title).replace(/[\[\]]/g, '').slice(0, 60) + '](' + String(h.url).replace(/\)/g, '%29').replace(/\s/g, '%20').replace(/"/g, '%22').replace(/'/g, '%27') + ')').join('\n');
+  const sudah = new Set(), out = [];
+  for (const h of (hasil || [])) {
+    let host = '';
+    try { host = new URL(h.url).hostname.replace(/^www\./, ''); } catch (e) { continue; }
+    if (!host || sudah.has(host)) continue;
+    sudah.add(host);
+    out.push({ nama: namaSitus(host), host, url: String(h.url) });
+    if (out.length >= 4) break;
+  }
+  return out;
 }
 
 // ===== ATURAN TAMBAHAN =====
@@ -310,10 +328,10 @@ isi file
 
     let hasilCari = [];
     const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
-    if (firecrawlKey && !modeCariUI && (paksaCari || (niat ? niat === 'cari_web' : perluCari(teksTanya)))) {
+    if (firecrawlKey && !modeCariUI && (paksaCari || niat === 'cari_web' || perluCari(teksTanya))) {
       hasilCari = await cariWeb(kueriAI || teksTanya, firecrawlKey);
-      if (hasilCari.length) cleanMsgs.splice(1, 0, { role: 'system', content: konteksCari(hasilCari) });
-      else cleanMsgs.splice(1, 0, { role: 'system', content: 'PENCARIAN WEB sudah dilakukan tetapi tidak menemukan hasil yang relevan. Jangan menjawab fakta terkini (skor, pencetak gol, klub pemain, jabatan, harga) dari ingatan: katakan belum menemukan datanya dan sarankan pengguna menyebut detail seperti nama tim, tanggal, atau kompetisi.' });
+      if (hasilCari.length) cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: konteksCari(hasilCari) });
+      else cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: 'PENCARIAN WEB sudah dilakukan tetapi tidak menemukan hasil yang relevan. Jangan menjawab fakta terkini (skor, pencetak gol, klub pemain, jabatan, harga) dari ingatan: katakan belum menemukan datanya dan sarankan pengguna menyebut detail seperti nama tim, tanggal, atau kompetisi.' });
     }
     const SUMBER = daftarSumber(hasilCari);
 
@@ -420,7 +438,7 @@ isi file
         const r = await fetch(url, {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`, ...extraHeaders },
-          body: JSON.stringify({ model, messages: cleanMsgs, temperature: modeFile ? 0.3 : 0.5, max_tokens: modeFile ? 4000 : 1000, stream: isStream })
+          body: JSON.stringify({ model, messages: cleanMsgs, temperature: hasilCari.length ? 0.2 : (modeFile ? 0.3 : 0.5), max_tokens: modeFile ? 4000 : 1000, stream: isStream })
         });
         clearTimeout(timer);
         if (!r.ok) return { ok: false };
@@ -472,7 +490,7 @@ isi file
         res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
         return res.end();
       }
-      return res.status(200).json({ reply: text + (text.includes('[[FILE:') ? '' : SUMBER) });
+      return res.status(200).json({ reply: text, sumber: text.includes('[[FILE:') ? [] : SUMBER });
     }
 
     // ===== MODE CODING - TANPA KATA KUNCI =====
