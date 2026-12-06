@@ -120,7 +120,7 @@ body:has(.drawer.open) .header.collapsed .menu-btn::after{left:11px;top:17px}
 .bubble.ai::before{content:"";position:absolute;left:-38px;top:0;width:28px;height:28px;border-radius:8px;background:var(--ikon) center/cover;box-shadow:0 6px 12px -6px rgba(27,32,80,.55)}
 .bubble.ai + .bubble.user{margin-top:10px}
 .bubble img{max-width:100%;border-radius:12px}
-.tts-btn,.tts-button,button[class*="tts"],button[onclick*="speakText"],.f-mic-hapus,.bubble.ai .f-bubble-tools,.bubble.user .f-tools,.bubble.user .f-bubble-tools,.bubble.user .ai-actions{display:none!important}
+.tts-btn,.tts-button,button[class*="tts"],button[onclick*="speakText"],.f-mic-hapus,.bubble.ai .f-bubble-tools,.bubble.ai .ai-actions,.bubble.user .f-tools,.bubble.user .f-bubble-tools,.bubble.user .ai-actions{display:none!important}
 .bubble.ai .f-tools{display:flex;gap:2px 14px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid var(--garis2)}
 .bubble.ai .f-tools button{padding:3px 0;background:none;border:0;border-radius:0;color:var(--redup);font:500 12px var(--ui);white-space:normal}
 .bubble.ai .f-tools button:active{color:var(--aksen)}
@@ -433,20 +433,21 @@ window.__f_failBubble = function(b,msg){
 window.__f_tambahSumber = function(bubble, list){
   if(!bubble || !list || !list.length) return;
   var wrap = document.createElement('div'); wrap.className = 'f-sumber';
-  wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--garis2)';
+  wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px';
   list.slice(0,4).forEach(function(s){
+    if(!s || !s.url || !/^https?:\/\//i.test(s.url)) return;
     var a = document.createElement('a');
-    a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = s.url;
+    a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = s.host || s.url;
     a.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:99px;background:var(--bulat);color:inherit;text-decoration:none;font-size:12px;line-height:1.2;max-width:100%';
     var ic = document.createElement('img');
-    ic.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(s.host) + '&sz=32';
+    ic.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(s.host || '') + '&sz=32';
     ic.alt = ''; ic.width = 14; ic.height = 14; ic.style.cssText = 'border-radius:3px;flex:none';
     ic.onerror = function(){ ic.remove(); };
-    var t = document.createElement('span'); t.textContent = s.nama;
+    var t = document.createElement('span'); t.textContent = s.nama || s.host;
     t.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
     a.appendChild(ic); a.appendChild(t); wrap.appendChild(a);
   });
-  bubble.appendChild(wrap);
+  if(wrap.childNodes.length) bubble.appendChild(wrap);
 };
 window.__f_askAI = async function(loading2){
   try{
@@ -1548,11 +1549,11 @@ function bersih(){
   chat.querySelectorAll('.bubble.ai').forEach(function(b){
  if(b.closest('#welcome')) return;
  if(!b.querySelector('.typing-cursor') && b.dataset.fSig===(b.textContent.length+':'+b.childElementCount+':0')) return;
-    b.querySelectorAll('.f-bubble-tools').forEach(function(t){ t.remove(); });
+    b.querySelectorAll('.f-bubble-tools, .ai-actions').forEach(function(t){ t.remove(); });
     var tools=b.querySelectorAll(':scope > .f-tools');
     for(var i=1;i<tools.length;i++){ tools[i].remove(); }
     var clone=b.cloneNode(true);
-    clone.querySelectorAll('.f-tools, .tts-btn, .f-files, button').forEach(function(x){ x.remove(); });
+    clone.querySelectorAll('.f-tools, .tts-btn, .f-files, .f-sumber, button').forEach(function(x){ x.remove(); });
     var tx=(clone.textContent||'').trim();
     if(tx.length>40){
       var half=Math.floor(tx.length/2);
@@ -1579,7 +1580,9 @@ function bersih(){
  b4.onclick=function(){ window.__f_salin(tx,function(ok){ b4.textContent=ok?'✅ Tersalin':'⚠️ Gagal'; setTimeout(function(){ b4.textContent='📋 Salin'; },1600); }); };
  var b5=document.createElement('button'); b5.textContent='🌐 Cek terbaru';
  b5.onclick=function(){ try{ if(window.__f_cekTerbaru) window.__f_cekTerbaru(b); }catch(e){} };
- wrap.appendChild(b2); wrap.appendChild(b4); wrap.appendChild(b5); wrap.appendChild(b1); wrap.appendChild(b3);
+ var b6=document.createElement('button'); b6.textContent='↩ Balas';
+ b6.onclick=function(){ try{ if(window.__f_mulaiBalas) window.__f_mulaiBalas(tx); }catch(e){} };
+ wrap.appendChild(b6); wrap.appendChild(b2); wrap.appendChild(b4); wrap.appendChild(b5); wrap.appendChild(b1); wrap.appendChild(b3);
       b.appendChild(wrap);
  }
  b.dataset.fSig=b.textContent.length+':'+b.childElementCount+':'+(b.querySelector('.typing-cursor')?1:0);
