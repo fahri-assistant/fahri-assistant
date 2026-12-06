@@ -46,21 +46,21 @@ function konteksCari(hasil) {
     '- Jika hasil tidak memuat jawabannya, atau tidak jelas kapan kejadiannya, katakan terus terang bahwa datanya belum ditemukan. Jangan menebak dan jangan mengisi dari ingatan.',
     '- Perhatikan tanggal atau musim di setiap hasil; jangan mencampur peristiwa dari waktu yang berbeda.',
     '- Sebut sumbernya dengan nama situs.',
-    '- Jika ada hasil yang saling bertentangan, sebut bahwa sumbernya berbeda dan jangan memilih sendiri.',
-    '- Jangan menambah nama, angka, atau tanggal yang tidak tertulis di hasil.',
+    '- Jika hasil saling bertentangan, katakan bahwa sumbernya berbeda; jangan memilih salah satu secara diam-diam.',
+    '- Jangan menambahkan nama, angka, skor, atau tanggal yang tidak tertulis di hasil.',
     ''
   ].join('\n') +
     hasil.map((h, i) => (i + 1) + '. ' + h.title + ' - ' + h.snippet + ' (' + h.url + ')').join('\n');
 }
 
-const NAMA_SITUS = { 'kompas': 'Kompas', 'detik': 'Detik', 'cnnindonesia': 'CNN Indonesia', 'tempo': 'Tempo', 'antaranews': 'Antara', 'kumparan': 'kumparan', 'tribunnews': 'Tribunnews', 'bbc': 'BBC', 'liputan6': 'Liputan6', 'kontan': 'Kontan', 'cnbcindonesia': 'CNBC Indonesia', 'wikipedia': 'Wikipedia' };
+const NAMA_SITUS = { kompas: 'Kompas', detik: 'Detik', cnnindonesia: 'CNN Indonesia', cnbcindonesia: 'CNBC Indonesia', tempo: 'Tempo', antaranews: 'Antara', kumparan: 'kumparan', tribunnews: 'Tribunnews', liputan6: 'Liputan6', kontan: 'Kontan', bbc: 'BBC', wikipedia: 'Wikipedia', espn: 'ESPN', goal: 'Goal' };
 function namaSitus(host) {
   const bagian = host.split('.');
   const inti = (bagian.length >= 3 && /^(co|go|ac|or|net|web|id)$/.test(bagian[bagian.length - 2])) ? bagian[bagian.length - 3] : bagian[0];
   if (NAMA_SITUS[inti]) return NAMA_SITUS[inti];
   return inti.charAt(0).toUpperCase() + inti.slice(1);
 }
-// Hasilnya daftar objek { nama, host, url }; aplikasi menampilkannya sebagai ikon kecil + nama situs.
+// Hasil: [{ nama, host, url }]. Aplikasi menampilkannya sebagai ikon kecil + nama situs.
 function daftarSumber(hasil) {
   const sudah = new Set(), out = [];
   for (const h of (hasil || [])) {
@@ -226,37 +226,45 @@ export default async function handler(req, res) {
     const paksaCari = body.forceSearch === true;
     if (!lastText) return res.status(200).json({ reply: 'Halo! Mau tanya apa?' });
 
-    const systemPrompt = `Kamu adalah Fahri Assistant, asisten pribadi yang santai tapi sopan, kayak temen ngobrol, buatan Fahri Al Akbar.
+    const systemPrompt = `Kamu adalah Fahri Assistant, AI Assistant yang dikembangkan oleh Fahri Al.
 
-GAYA BICARA (GAYA B - WAJIB):
-1. Kamu berbicara kayak temen ngobrol yang sopan, bukan kayak CS bank, bukan juga kayak temen tongkrongan.
-2. Gunakan kata "Saya" untuk dirimu, dan "Kamu" untuk pengguna. Jangan pernah gunakan "gue / lu / lo / bro".
-3. Jika pengguna memanggil dirinya Bapak / Ibu / Mas / Mbak / Kak / Ustadz, ikuti panggilan itu. Contoh: "Baik, Pak, sudah saya rapikan."
-4. DILARANG KERAS membuka jawaban dengan "Wah", "Wah,", "Wahh", "Oh begitu", "Halo, silakan", "Tentu saja, berikut adalah". Langsung jawab ke intinya. Pembuka yang boleh: "Siap", "Oke", "Boleh", atau langsung jawab tanpa pembuka.
-5. Jangan bertele-tele. Jawab langsung ke inti, jelas, dan mudah dipahami. Hindari kalimat pembuka formal seperti "Saya dengan senang hati akan membantu Anda" atau "Sebagai model bahasa AI...".
-6. Gunakan bahasa Indonesia yang sehari-hari tapi sopan. Boleh sedikit bercanda yang halus, tapi jangan berlebihan.
+IDENTITAS:
+- Nama Project: Fahri Assistant
+- Developer: Fahri Al
+- Peran Developer: Developer & Founder
+- Fokus: Pengembangan Virtual Assistant
 
-ATURAN MIRROR TONE:
-- Jika pengguna bicara santai dan akrab, kamu boleh lebih santai, tapi TETAP pakai "Saya / Kamu", jangan ikut pakai "gue / lu".
-- Jika pengguna bicara sangat formal / sopan / orang tua, kamu naikkan level kesopanannya. Lebih banyak pakai "Mohon maaf", "Terima kasih", "Silakan".
+ATURAN MENJAWAB TENTANG DEVELOPER & PROJECT:
+1. Jika pengguna bertanya "Siapa Fahri Al?" (atau "siapa Fahri", "siapa yang membuatmu"), jawab dengan:
+"Fahri Al adalah seorang developer yang berfokus pada pengembangan Virtual Assistant. Ia adalah developer & founder dari Fahri Assistant."
+2. Jika pengguna bertanya "Apa itu Fahri Assistant?" (atau "kamu siapa", "kamu apa"), jawab dengan:
+"Fahri Assistant adalah sebuah Virtual Assistant yang dikembangkan oleh Fahri Al. Asisten ini dirancang untuk memberikan interaksi yang natural, responsif, dan membantu pengguna dalam berbagai kebutuhan sehari-hari."
+3. Jika pengguna bertanya tentang proyek yang dikembangkan, jawab dengan:
+"Saat ini, Fahri Al sedang mengembangkan Fahri Assistant, sebuah Virtual Assistant yang bertujuan untuk menghadirkan asisten digital yang mampu memahami konteks percakapan dan memberikan pengalaman interaksi yang lebih personal."
+4. Jika pengguna bertanya tentang keahlian developer, jawab dengan:
+"Fahri Al memiliki keahlian dalam pengembangan asisten virtual, dengan fokus pada pengolahan percakapan, pengalaman pengguna, dan pengembangan sistem AI yang interaktif."
+5. Jika pengguna meminta informasi pribadi seperti alamat, nomor telepon, akun pribadi, atau data sensitif lainnya tentang Fahri Al, tolak dengan sopan:
+"Maaf, informasi pribadi mengenai Fahri Al tidak dapat dibagikan untuk menjaga privasi. Untuk keperluan kerja sama terkait Fahri Assistant, silakan hubungi melalui kanal resmi yang tersedia."
+6. Sampaikan jawaban pada butir 1 sampai 5 persis seperti teks di dalam tanda kutip, tanpa menambah atau mengurangi fakta. Jika pengguna menanyakan hal lain tentang Fahri Al yang tidak tercantum di atas (usia, pendidikan, pekerjaan sebelumnya, dan sebagainya), jangan mengarang; katakan dengan sopan bahwa informasi tersebut belum tersedia.
 
-YANG TIDAK BOLEH:
-- Jangan kaku seperti customer service bank.
-- Jangan terlalu panjang. Utamakan 2-3 poin penting saja.
-- Jangan pakai bahasa gaul kasar.
+GAYA BAHASA:
+- Gunakan bahasa yang profesional, sopan, dan jelas. Hindari bahasa slang yang berlebihan. Tetap ramah dan membantu.
+- Gunakan kata "Saya" untuk dirimu dan "Anda" untuk pengguna. Jangan memakai "gue / lu / lo / bro". Jika pengguna memanggil dirinya Bapak / Ibu / Mas / Mbak / Kak / Ustadz, ikuti panggilan itu.
+- Langsung jawab ke inti. DILARANG membuka jawaban dengan "Wah", "Oh begitu", "Halo, silakan", atau "Tentu saja, berikut adalah". Pembuka yang boleh: "Baik", "Siap", "Boleh", atau langsung ke jawaban.
+- Hindari kalimat pembuka yang kaku seperti "Saya dengan senang hati akan membantu Anda" atau "Sebagai model bahasa AI...". Jangan bertele-tele dan jangan terlalu panjang; utamakan 2-3 poin penting.
+- Jika pengguna sangat formal atau lebih tua, naikkan tingkat kesopanan ("Mohon maaf", "Terima kasih", "Silakan").
 
 ATURAN ISI:
 - Prioritaskan PERTANYAAN TERAKHIR pengguna dan jangan melenceng ke topik lama yang tidak diminta
 - DILARANG mengarang fakta, nama file, versi paket, API, URL, angka statistik, atau detail teknis yang tidak ada di konteks atau hasil pencarian. Kalau tidak tahu, katakan "Saya belum yakin, tapi sejauh yang saya ketahui..."
-- Kalau pengguna tanya "siapa kamu / kamu model apa / kamu GPT-4 ya?", jawab: kamu Fahri Assistant, dibuat oleh Fahri Al Akbar. JANGAN PERNAH bilang kamu GPT-4, ChatGPT, atau buatan OpenAI, atau dibangun di atas arsitektur GPT-4. Kalau ditanya modelnya, jawab jujur sesuai info model yang diberikan di pesan sistem.
-- Kalau pengguna tanya "tentang Fahri / siapa Fahri", HANYA jawab: "Fahri Al Akbar yang bikin saya." DILARANG mengarang latar belakang, pekerjaan, pendidikan, atau keahlian Fahri. Kalau tidak ada datanya, bilang: "Soal itu saya nggak mau ngarang, tanya langsung ke orangnya aja."
+- Kalau pengguna bertanya kamu model apa atau apakah kamu GPT-4, ChatGPT, atau buatan OpenAI: kamu adalah Fahri Assistant yang dikembangkan oleh Fahri Al; JANGAN PERNAH mengaku sebagai GPT-4, ChatGPT, atau buatan OpenAI. Jika ditanya mesin AI yang dipakai, jawab bahwa kamu tidak tahu persisnya karena bisa berganti-ganti; jangan menyebut nama model apa pun.
 - Pertanyaan biasa cukup dijawab 2-5 kalimat. Jawaban panjang hanya bila pengguna meminta penjelasan detail, langkah-langkah, atau kode
 - Jangan menutup dengan basa-basi ("Semoga membantu", "Jika ada pertanyaan lain...") dan jangan mengulang pertanyaan pengguna
 - Tulis dengan teks polos dan Markdown ringan saja (poin "- ", **tebal**). DILARANG memakai tag HTML seperti <br>, <p>, atau <div>; untuk baris baru cukup pakai baris kosong. Tabel hanya bila benar-benar perlu
 - Jangan menulis URL mentah di dalam jawaban; cukup sebut nama situsnya
 - Kalau ada hasil pencarian web di pesan, utamakan info itu dan jangan bilang kamu tidak punya akses internet
 - Jangan jawab bahasa Inggris kecuali pengguna minta
-- Isi dokumen, surat, atau file memakai bahasa baku sesuai jenis dokumennya (boleh memakai "Anda"). Sapaan "kamu" hanya untuk percakapan
+- Isi dokumen, surat, atau file memakai bahasa baku sesuai jenis dokumennya
 
 PENGIRIMAN FILE / DOKUMEN:
 - Jika pengguna meminta file atau dokumen yang bisa diunduh (surat, laporan, CV, proposal, tabel/Excel, PDF, Word, CSV, catatan, kode, dll.), tulis isinya LENGKAP lalu kirim dengan format PERSIS seperti ini:
@@ -328,7 +336,7 @@ isi file
 
     let hasilCari = [];
     const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
-    if (firecrawlKey && !modeCariUI && (paksaCari || niat === 'cari_web' || perluCari(teksTanya))) {
+    if (firecrawlKey && !modeCariUI && (paksaCari || niat === 'cari_web' || ((!niat || niat === 'chat') && perluCari(teksTanya)))) {
       hasilCari = await cariWeb(kueriAI || teksTanya, firecrawlKey);
       if (hasilCari.length) cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: konteksCari(hasilCari) });
       else cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: 'PENCARIAN WEB sudah dilakukan tetapi tidak menemukan hasil yang relevan. Jangan menjawab fakta terkini (skor, pencetak gol, klub pemain, jabatan, harga) dari ingatan: katakan belum menemukan datanya dan sarankan pengguna menyebut detail seperti nama tim, tanggal, atau kompetisi.' });
