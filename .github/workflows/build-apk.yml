@@ -87,6 +87,11 @@ jobs:
           done
           grep -q "ACCESS_COARSE_LOCATION" "$MANIFEST" || { echo "Izin lokasi gagal ditambahkan ke AndroidManifest"; exit 1; }
           npx cap sync android
+      - name: Pakai kunci debug tetap
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1|SHA256"
       - name: Build APK
         run: |
           cd android
