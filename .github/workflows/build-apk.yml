@@ -29,6 +29,7 @@ jobs:
             @capacitor/local-notifications@latest-6 \
             @capacitor/filesystem@6.0.4 \
             @capacitor/share@6.0.3 \
+            @capacitor-firebase/authentication@6.0.0 \
             firebase@10.14.1
       - name: Build native plugin bundle
         run: npm run build:plugins
@@ -41,8 +42,9 @@ jobs:
             "appName": "Fahri Assistant",
             "webDir": "public",
             "plugins": {
-              "SplashScreen": {
-                "launchAutoHide": true
+              "FirebaseAuthentication": {
+                "skipNativeAuth": true,
+                "providers": ["google.com"]
               }
             }
           }
@@ -87,3 +89,62 @@ jobs:
         with:
           name: fahri-assistant-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Diagnostik Firebase
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "=== versi plugin Firebase terpasang ==="
+          npm ls @capacitor-firebase/authentication firebase || true
+          echo "=== google-services.json di android/app ==="
+          ls -l android/app/google-services.json || true
+          echo "=== baris google-services di gradle ==="
+          grep -n "google-services" android/build.gradle android/app/build.gradle || true
+          echo "=== daftar plugin yang ikut ke Android ==="
+          cat android/app/capacitor.build.gradle || true
+          echo "=== capacitor.config di dalam APK ==="
+          cat android/app/src/main/assets/capacitor.config.json || true
+          echo "=== resource Firebase di dalam APK (harus ada google_app_id) ==="
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -1)
+          echo "aapt2: $AAPT"
+          "$AAPT" dump resources android/app/build/outputs/apk/debug/app-debug.apk | grep -E "google_app_id|default_web_client_id|gcm_defaultSenderId|project_id" || echo "RESOURCE FIREBASE TIDAK ADA DI APK"
+          echo "=== minSdk dan targetSdk di APK ==="
+          "$AAPT" dump badging android/app/build/outputs/apk/debug/app-debug.apk | grep -E "sdkVersion|targetSdkVersion|package:" || true
+      - name: Aktifkan KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Tes buka aplikasi di emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am start -W -n app.fahri.assistant/.MainActivity
+            sleep 30
+            adb logcat -d -v time > logcat-full.txt
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > resumed.txt
+      - name: Hasil tes emulator
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "=== Activity yang sedang tampil (kosong/launcher = aplikasi mati) ==="
+          cat resumed.txt || true
+          echo "=== CRASH (FATAL EXCEPTION) ==="
+          grep -n -A30 "FATAL EXCEPTION" logcat-full.txt | head -120 || true
+          echo "=== Error Capacitor / Firebase ==="
+          grep -n -i -E "capacitor.*(error|exception)|FirebaseApp|IllegalState|NoClassDefFound|ClassNotFound|NotFoundException|UnsatisfiedLink" logcat-full.txt | head -60 || true
+          echo "=== Proses aplikasi mati ==="
+          grep -n -i "Process app.fahri.assistant" logcat-full.txt | head || true
+      - name: Unggah logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logcat
+          path: logcat-full.txt
+          if-no-files-found: ignore
