@@ -63,61 +63,11 @@ jobs:
             npx @capacitor/assets generate --android || true
           fi
           MAIN=android/app/src/main/java/app/fahri/assistant/MainActivity.java
+          mkdir -p "$(dirname "$MAIN")"
           cat > "$MAIN" <<'JAVA'
           package app.fahri.assistant;
-          import android.os.Build;
-          import android.os.Bundle;
-          import android.graphics.Color;
-          import android.view.View;
-          import android.view.WindowManager;
-          import androidx.core.view.ViewCompat;
-          import androidx.core.view.WindowCompat;
-          import androidx.core.view.WindowInsetsCompat;
-          import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
-          public class MainActivity extends BridgeActivity {
-            private boolean kbOpen = false;
-            @Override
-            protected void onCreate(Bundle savedInstanceState) {
-              super.onCreate(savedInstanceState);
-              WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-              getWindow().setStatusBarColor(Color.TRANSPARENT);
-              getWindow().setNavigationBarColor(Color.TRANSPARENT);
-              if (Build.VERSION.SDK_INT >= 28) {
-                WindowManager.LayoutParams lp = getWindow().getAttributes();
-                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                getWindow().setAttributes(lp);
-              }
-              ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (v, insets) -> {
-                int bottom;
-                if (Build.VERSION.SDK_INT >= 30) {
-                  bottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-                } else {
-                  int sys = insets.getSystemWindowInsetBottom();
-                  int stable = insets.getStableInsetBottom();
-                  int min = (int) (80 * getResources().getDisplayMetrics().density);
-                  bottom = (sys - stable > min) ? sys : 0;
-                }
-                View content = findViewById(android.R.id.content);
-                if (content != null) content.setPadding(0, 0, 0, bottom);
-                boolean open = bottom > 0;
-                if (kbOpen && !open) v.post(() -> hideBars());
-                kbOpen = open;
-                return ViewCompat.onApplyWindowInsets(v, insets);
-              });
-              hideBars();
-            }
-            @Override
-            public void onWindowFocusChanged(boolean hasFocus) {
-              super.onWindowFocusChanged(hasFocus);
-              if (hasFocus) hideBars();
-            }
-            private void hideBars() {
-              WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-              c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-              c.hide(WindowInsetsCompat.Type.systemBars());
-            }
-          }
+          public class MainActivity extends BridgeActivity {}
           JAVA
           MANIFEST=android/app/src/main/AndroidManifest.xml
           for P in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM USE_EXACT_ALARM; do
