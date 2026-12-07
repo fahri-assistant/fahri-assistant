@@ -59,6 +59,14 @@ jobs:
           if ! grep -q "google-services" android/app/build.gradle; then
             echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
           fi
+          if ! grep -q "play-services-auth" android/app/build.gradle; then
+            cat >> android/app/build.gradle <<'GRADLE'
+
+          dependencies {
+              implementation 'com.google.android.gms:play-services-auth:21.2.0'
+          }
+          GRADLE
+          fi
           if [ -f assets/icon.png ]; then
             cp assets/icon.png assets/icon-only.png
             cp assets/icon.png assets/icon-foreground.png
