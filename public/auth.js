@@ -1,4 +1,4 @@
-// auth.js - FIX FINAL, pake Popup biar gak pindah web
+// auth.js - Login Google native Capacitor + Firebase JS SDK; web tetap popup.
 var authObj = firebase.auth();
 
 function updateLoginUI(user){
@@ -23,62 +23,75 @@ function updateLoginUI(user){
   }
 }
 
-authObj.onAuthStateChanged(function(user){
-  updateLoginUI(user);
-});
+authObj.onAuthStateChanged(function(user){ updateLoginUI(user); });
+
+function isNative(){
+  try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); }
+  catch (_) { return false; }
+}
+
+async function loginGoogleNative(){
+  var P=window.FahriNativePlugins || {};
+  if(!P.FirebaseAuthentication) throw new Error('Plugin Firebase Authentication belum dimuat.');
+  // Plugin melakukan alur Google Sign-In native; token kemudian dipakai untuk
+  // membuat sesi Firebase JS agar Firestore aplikasi tetap mengenali pengguna.
+  var result=await P.FirebaseAuthentication.signInWithGoogle();
+  var idToken=result && result.credential && result.credential.idToken;
+  var accessToken=result && result.credential && result.credential.accessToken;
+  if(!idToken && !accessToken) throw new Error('Google Sign-In tidak mengembalikan token Firebase.');
+  var credential=firebase.auth.GoogleAuthProvider.credential(idToken || null, accessToken || null);
+  var signed=await authObj.signInWithCredential(credential);
+  updateLoginUI(signed.user);
+  return signed;
+}
 
 function pasang(id, provName){
   var b = document.getElementById(id);
   if(!b) return;
-  b.onclick = function(e){
+  b.onclick = async function(e){
     e.preventDefault();
-    // Cegah dua popup terbuka bersamaan (satu ketukan bisa terbaca dua kali di HP)
     if (window.__authBusy) return;
-    var p = provName === 'google' ? new firebase.auth.GoogleAuthProvider() : new firebase.auth.GithubAuthProvider();
-    // Kalau di HP / aplikasi Capacitor, pake Redirect. Kalau di web, pake Popup.
-    if (window.Capacitor && window.Capacitor.isNativePlatform()) {
-      authObj.signInWithRedirect(p);
-    } else {
-      window.__authBusy = true;
-      authObj.signInWithPopup(p).then(function(result){
-        updateLoginUI(result.user);
-      }).catch(function(e){
-        // Batal sendiri atau popup ganda: tidak perlu pesan
-        var kode = (e && e.code) || '';
-        if (/cancelled-popup-request|popup-closed-by-user|cancelled/.test(kode)) return;
-        console.error('LOGIN gagal:', kode); alert('Login belum berhasil. Silakan coba kembali.');
-      }).finally(function(){
-        window.__authBusy = false;
-      });
-    }
+    window.__authBusy = true;
+    try {
+      if(provName === 'google' && isNative()) {
+        await loginGoogleNative();
+      } else {
+        var p = provName === 'google' ? new firebase.auth.GoogleAuthProvider() : new firebase.auth.GithubAuthProvider();
+        if(isNative()) {
+          // Github native tidak diubah pada patch ini; jalur web tetap popup.
+          await authObj.signInWithRedirect(p);
+        } else {
+          var result=await authObj.signInWithPopup(p);
+          updateLoginUI(result.user);
+        }
+      }
+    } catch(err) {
+      var kode=(err && (err.code || err.message)) || '';
+      if(/cancel|cancelled|popup-closed-by-user|SIGN_IN_CANCELED/i.test(String(kode))) return;
+      console.error('LOGIN gagal:',err);
+      alert('Login belum berhasil. Silakan coba kembali.');
+    } finally { window.__authBusy=false; }
   };
 }
 
 function pasangSemua(){
-  pasang('btnGoogle','google');
-  pasang('btnGithub','github');
-  pasang('btn-google','google');
-  pasang('btn-github','github');
-  pasang('login-google','google');
-  pasang('login-github','github');
-  var lo = document.getElementById('btnLogout');
-  if(lo){
-    lo.onclick = function(){ authObj.signOut(); };
-  }
+  pasang('btnGoogle','google'); pasang('btnGithub','github');
+  pasang('btn-google','google'); pasang('btn-github','github');
+  pasang('login-google','google'); pasang('login-github','github');
+  var lo=document.getElementById('btnLogout');
+  if(lo){ lo.onclick=async function(){
+    try { if(isNative() && window.FahriNativePlugins && window.FahriNativePlugins.FirebaseAuthentication) await window.FahriNativePlugins.FirebaseAuthentication.signOut(); }
+    catch(e){ console.warn('Native signOut:',e); }
+    await authObj.signOut();
+  }; }
 }
 
-if(document.readyState === 'loading'){
-  document.addEventListener('DOMContentLoaded', pasangSemua);
-} else {
-  pasangSemua();
-}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',pasangSemua);
+else pasangSemua();
 
-if (window.Capacitor && window.Capacitor.isNativePlatform()) {
-  try {
-    var sb = window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar;
-    if (sb) {
-      sb.hide().catch(function(){});
-      sb.setOverlaysWebView({ overlay: true }).catch(function(){});
-    }
-  } catch (_) {}
-      }
+if(isNative()){
+  try{
+    var sb=window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar;
+    if(sb){ sb.hide().catch(function(){}); sb.setOverlaysWebView({overlay:true}).catch(function(){}); }
+  }catch(_){}
+}

@@ -318,9 +318,22 @@
     catch (e) { return false; }
   }
   async function simpan(blob, nama, bagikan) {
+    if (isNative()) {
+      var P = G.FahriNativePlugins || {}, FS = P.Filesystem, SH = P.Share, DIR = P.Directory;
+      if (!FS || !SH || !DIR) throw new Error('Plugin Filesystem/Share belum dimuat. Jalankan npm run build:plugins lalu npx cap sync android.');
+      var data = await new Promise(function(resolve,reject){
+        var reader = new FileReader();
+        reader.onload = function(){ var value=String(reader.result||''); resolve(value.slice(value.indexOf(',')+1)); };
+        reader.onerror = reject; reader.readAsDataURL(blob);
+      });
+      var safeName = String(nama || 'dokumen').replace(/[\\/:*?"<>|]/g,'-');
+      var saved = await FS.writeFile({ path:safeName, data:data, directory:DIR.Cache, recursive:true });
+      await SH.share({ title:safeName, text:'Pilih aplikasi untuk menyimpan atau membagikan berkas.', files:[saved.uri], dialogTitle:'Simpan atau bagikan berkas' });
+      return;
+    }
     var file = null;
     try { file = new File([blob], nama, { type: blob.type }); } catch (e) {}
-    if ((isNative() || bagikan) && file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    if (bagikan && file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], title: nama }); return; }
       catch (e) { if (e && e.name === 'AbortError') throw e; }
     }
