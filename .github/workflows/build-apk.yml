@@ -31,6 +31,8 @@ jobs:
             @capacitor/share@6.0.3 \
             @capacitor-firebase/authentication@6.0.0 \
             firebase@10.14.1
+      - name: Build native plugin bundle
+        run: npm run build:plugins
       - name: Add Android + Fix All
         run: |
           if [ ! -f capacitor.config.json ]; then
