@@ -1,0 +1,23 @@
+{
+  "name": "fahri-assistant-capacitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Capacitor Android wrapper for Fahri Assistant",
+  "scripts": {
+    "build": "npm run build:plugins",
+    "build:plugins": "esbuild capacitor-plugins.js --bundle --format=iife --target=es2020 --outfile=public/capacitor-plugins.js",
+    "cap:sync": "npm run build:plugins && cap sync android",
+    "cap:android": "npm run build:plugins && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "@capacitor-firebase/authentication": "8.7.0",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "esbuild": "^0.27.0"
+  }
+}
