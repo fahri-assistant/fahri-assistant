@@ -78,8 +78,10 @@ jobs:
           package app.fahri.assistant;
           import android.os.Build;
           import android.os.Bundle;
+          import android.view.View;
           import android.view.Window;
           import android.view.WindowManager;
+          import androidx.core.view.ViewCompat;
           import androidx.core.view.WindowCompat;
           import androidx.core.view.WindowInsetsCompat;
           import androidx.core.view.WindowInsetsControllerCompat;
@@ -88,6 +90,13 @@ jobs:
             @Override
             public void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
+              WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+              View root = findViewById(android.R.id.content);
+              ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+                int ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                v.setPadding(0, 0, 0, ime);
+                return insets;
+              });
               sembunyikanBar();
             }
             @Override
@@ -121,6 +130,10 @@ jobs:
               sed -i "s|</manifest>|    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>|" "$MANIFEST"
             fi
           done
+          if ! grep -q "windowSoftInputMode" "$MANIFEST"; then
+            sed -i '0,/<activity /s|<activity |<activity android:windowSoftInputMode="adjustResize" |' "$MANIFEST"
+          fi
+          grep -q "adjustResize" "$MANIFEST" || { echo "adjustResize gagal ditambahkan"; exit 1; }
           grep -q "ACCESS_COARSE_LOCATION" "$MANIFEST" || { echo "Izin lokasi gagal ditambahkan ke AndroidManifest"; exit 1; }
           npx cap sync android
       - name: Pakai kunci debug tetap
@@ -128,6 +141,16 @@ jobs:
           mkdir -p ~/.android
           cp debug.keystore ~/.android/debug.keystore
           keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1|SHA256"
+      - name: Cek SHA-1 terdaftar di google-services.json
+        run: |
+          SHA=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep "SHA1:" | sed 's/.*SHA1: //' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "SHA-1 kunci APK: $SHA"
+          if grep -qi "$SHA" google-services.json; then
+            echo "OK: SHA-1 sudah terdaftar. Login Google seharusnya jalan."
+          else
+            echo "::warning title=Login Google akan gagal (error 10)::SHA-1 $SHA belum ada di google-services.json. Daftarkan di Firebase lalu ganti google-services.json di repo."
+            echo "SHA-1 BELUM TERDAFTAR di google-services.json"
+          fi
       - name: Build APK
         run: |
           cd android
