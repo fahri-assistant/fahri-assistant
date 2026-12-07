@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "338206792631-ld695b1ipmhrqhq8igf7vc43gc3v8m62.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.fahri.assistant",
+            "certificate_hash": "531e31361f7a98b29ffd6bfb7d6747a67bf1495a"
+          }
+        },
+        {
           "client_id": "338206792631-toh54hl48h1nacptn8gng475sng7hb6f.apps.googleusercontent.com",
           "client_type": 3
         }
