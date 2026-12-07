@@ -29,7 +29,6 @@ jobs:
             @capacitor/local-notifications@latest-6 \
             @capacitor/filesystem@6.0.4 \
             @capacitor/share@6.0.3 \
-            @capacitor-firebase/authentication@6.0.0 \
             firebase@10.14.1
       - name: Build native plugin bundle
         run: npm run build:plugins
@@ -42,9 +41,8 @@ jobs:
             "appName": "Fahri Assistant",
             "webDir": "public",
             "plugins": {
-              "FirebaseAuthentication": {
-                "skipNativeAuth": true,
-                "providers": ["google.com"]
+              "SplashScreen": {
+                "launchAutoHide": true
               }
             }
           }
