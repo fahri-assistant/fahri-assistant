@@ -69,7 +69,7 @@ function pasang(id, provName){
       var kode=(err && (err.code || err.message)) || '';
       if(/cancel|cancelled|popup-closed-by-user|SIGN_IN_CANCELED/i.test(String(kode))) return;
       console.error('LOGIN gagal:',err);
-      alert('Login belum berhasil. Silakan coba kembali.');
+      alert('Login belum berhasil. Silakan coba kembali.'+(kode?' ['+String(kode).slice(0,160)+']':''));
     } finally { window.__authBusy=false; }
   };
 }
