@@ -125,7 +125,7 @@ jobs:
           }
           JAVA
           MANIFEST=android/app/src/main/AndroidManifest.xml
-          for P in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM USE_EXACT_ALARM; do
+          for P in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM USE_EXACT_ALARM RECORD_AUDIO MODIFY_AUDIO_SETTINGS; do
             if ! grep -q "android.permission.$P" "$MANIFEST"; then
               sed -i "s|</manifest>|    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>|" "$MANIFEST"
             fi
@@ -133,6 +133,7 @@ jobs:
           if ! grep -q "windowSoftInputMode" "$MANIFEST"; then
             sed -i '0,/<activity/s|<activity|<activity android:windowSoftInputMode="adjustResize"|' "$MANIFEST"
           fi
+          grep -q "android.permission.RECORD_AUDIO" "$MANIFEST" || { echo "Izin mikrofon gagal ditambahkan"; exit 1; }
           grep -q "adjustResize" "$MANIFEST" || { echo "adjustResize gagal ditambahkan"; exit 1; }
           grep -q "ACCESS_COARSE_LOCATION" "$MANIFEST" || { echo "Izin lokasi gagal ditambahkan ke AndroidManifest"; exit 1; }
           npx cap sync android
