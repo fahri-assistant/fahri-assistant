@@ -131,7 +131,7 @@ jobs:
             fi
           done
           if ! grep -q "windowSoftInputMode" "$MANIFEST"; then
-            sed -i '0,/<activity /s|<activity |<activity android:windowSoftInputMode="adjustResize" |' "$MANIFEST"
+            sed -i '0,/<activity/s|<activity|<activity android:windowSoftInputMode="adjustResize"|' "$MANIFEST"
           fi
           grep -q "adjustResize" "$MANIFEST" || { echo "adjustResize gagal ditambahkan"; exit 1; }
           grep -q "ACCESS_COARSE_LOCATION" "$MANIFEST" || { echo "Izin lokasi gagal ditambahkan ke AndroidManifest"; exit 1; }
