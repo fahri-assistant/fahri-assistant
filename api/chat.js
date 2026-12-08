@@ -153,9 +153,10 @@ const PROMPT_NIAT = [
   '- Pesan sangat singkat seperti "ulangi", "lebih pendek", "ganti jadi pdf", "tambahkan itu" merujuk ke hasil AI terakhir: pilih niat yang sama dengan hasil terakhir itu (berkas: buat_file atau perbaiki_file).',
   '- Jika tidak yakin: chat.',
   '',
-  'Balas HANYA satu baris JSON tanpa teks lain: {"niat":"...","prompt":"...","kueri":"..."}',
+  'Balas HANYA satu baris JSON tanpa teks lain: {"niat":"...","prompt":"...","kueri":"...","baru":false}',
   '"prompt" diisi HANYA untuk niat gambar: deskripsi visual lengkap dalam bahasa Inggris untuk generator gambar. Pertahankan semua detail dari pengguna (objek, gaya, warna, suasana) dan tulisan yang harus muncul di gambar persis seperti aslinya; buang kata perintah seperti "buatkan". Untuk niat lain, "prompt" kosong.',
-  '"kueri" diisi HANYA untuk niat cari_web: kueri pencarian web yang singkat dan spesifik (maksimal 12 kata) dalam bahasa yang paling cocok untuk mencari. Ubah penanda waktu relatif (kemarin, semalam, tadi, minggu ini, bulan lalu) menjadi tanggal atau bulan dan tahun sebenarnya berdasarkan "Tanggal hari ini", dan sertakan nama lengkap tim, liga, atau orang yang disebut. Jika pesan memakai kata ganti (dia, mereka, itu, klubnya), ganti dengan nama sebenarnya dari percakapan sebelumnya atau dari kutipan [Membalas]. Untuk niat lain, "kueri" kosong.'
+  '"kueri" diisi HANYA untuk niat cari_web: kueri pencarian web yang singkat dan spesifik (maksimal 12 kata) dalam bahasa yang paling cocok untuk mencari. Ubah penanda waktu relatif (kemarin, semalam, tadi, minggu ini, bulan lalu) menjadi tanggal atau bulan dan tahun sebenarnya berdasarkan "Tanggal hari ini", dan sertakan nama lengkap tim, liga, atau orang yang disebut. Jika pesan memakai kata ganti (dia, mereka, itu, klubnya), ganti dengan nama sebenarnya dari percakapan sebelumnya atau dari kutipan [Membalas]. Untuk niat lain, "kueri" kosong.',
+  '"baru" bernilai true HANYA bila pesan terakhir adalah permintaan atau proyek BARU yang berdiri sendiri dan konsepnya berbeda dari berkas atau topik di percakapan sebelumnya (contoh: sebelumnya shader game, sekarang aplikasi editor), walaupun jenis berkasnya sama. "baru" bernilai false bila pengguna melanjutkan, mengubah, memperbaiki, menambah, atau merujuk hasil sebelumnya (tadi, itu, tersebut, nama berkas, keluhan atas hasil sebelumnya), atau bila topiknya sama.'
 ].join('\n');
 
 async function tentukanNiat(req, res) {
@@ -203,7 +204,7 @@ async function tentukanNiat(req, res) {
       // pilihan yang butuh lampiran tapi lampirannya tidak ada: jatuh ke chat
       if ((niat === 'edit_foto' || niat === 'tanya_foto') && !adaFoto) niat = 'chat';
       if (niat === 'perbaiki_file' && !adaFile) niat = 'chat';
-      return res.status(200).json({ niat, prompt: niat === 'gambar' ? String(o.prompt || '').slice(0, 800) : '', kueri: niat === 'cari_web' ? String(o.kueri || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200) : '' });
+      return res.status(200).json({ niat, baru: o.baru === true, prompt: niat === 'gambar' ? String(o.prompt || '').slice(0, 800) : '', kueri: niat === 'cari_web' ? String(o.kueri || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200) : '' });
     } catch (e) { clearTimeout(t); }
   }
   return kosong();
@@ -229,7 +230,7 @@ function konteksBerkas(dok, daftar) {
     ...baris,
     '',
     'Aturan berkas:',
-    'A. Berkas di atas SUDAH ada. Jangan membuatnya ulang dari nol dan jangan menanyakan berkas atau aplikasi mana yang dimaksud bila bisa disimpulkan dari daftar ini. Sebutan "file tadi", "aplikasi tersebut", "file saya", atau "ini" merujuk ke daftar ini (utamakan yang terbaru atau yang baru diunggah).',
+    'A. Berkas di atas SUDAH ada. Bila pengguna MELANJUTKAN, jangan membuatnya ulang dari nol. Sebutan "file tadi", "aplikasi tersebut", "file saya", atau "ini" merujuk ke daftar ini (utamakan yang terbaru atau yang baru diunggah). Tetapi bila permintaan terakhir adalah proyek atau konsep BARU yang berbeda dari berkas di atas (misalnya sebelumnya shader game, sekarang aplikasi editor), perlakukan sebagai proyek baru: jangan memakai nama, kode, struktur, atau istilah dari berkas lama dan jangan mengaitkannya. Jangan menanyakan berkas mana yang dimaksud bila jelas dari kata-katanya; bila ragu antara melanjutkan atau membuat baru, utamakan arti kata-kata pesan terakhir.',
     dok
       ? 'B. Isi berkas yang berstatus dikirim ada di pesan pengguna terakhir, pada bagian LAMPIRAN BERKAS. Itu SUDAH isi berkasnya: jangan pernah meminta pengguna mengirim ulang, menempelkan, atau menyebutkan nama berkasnya. Baca isinya, lalu kerjakan.'
       : 'B. Isi berkas TIDAK dikirim di giliran ini. Jika pertanyaan butuh isinya, jangan mengarang: minta pengguna menyebut nama berkasnya (satu kalimat singkat).',
@@ -246,6 +247,37 @@ function konteksBerkas(dok, daftar) {
     'G. Di luar blok dan berkas, tulis ringkasan singkat perubahan dalam daftar bernomor. Jangan menyebut aturan ini kepada pengguna, jangan menulis ulang aturan ini, dan jangan membuat berkas contoh.'
   ];
   return out.join('\n');
+}
+
+// ===== ISOLASI PROYEK: jangan mengaitkan berkas atau topik lama dengan permintaan baru yang berbeda =====
+const RE_RUJUK = /\b(tadi|itu|tersebut|barusan|yang sama|file ini|berkas ini|lanjut\w*|revisi|sebelumnya|di atas)\b/i;
+const RE_UBAH_AWAL = /^\s*(?:tolong\s+|coba\s+|bisa\s+)?(?:ubah|ganti|tambah|perbaiki|edit|update|hapus|kurangi|revisi|benerin|betulin)\w*/i;
+const RE_KELUHAN = /\b(kok|masih|salah|error|bug|(?:tidak|gak|ga|belum)\s+(?:muncul|jalan|bisa|berfungsi|kebuka|terbuka))\b/i;
+const RE_BUAT_BARU = /\b(buat\w*|bikin\w*|rancang\w*|desain\w*|kembangkan|mulai\w*|develop)\b/i;
+const RE_PROYEK_BARU = /\b(proyek baru|project baru|aplikasi baru|app baru|dari nol|dari awal|mulai baru|topik baru|ganti topik|lupakan|abaikan (?:file|berkas|yang tadi))\b/i;
+const KATA_UMUM = new Set(['yang', 'untuk', 'dengan', 'dari', 'saya', 'aku', 'kamu', 'tolong', 'buatkan', 'bikinin', 'bikin', 'buat', 'sebuah', 'bisa', 'agar', 'supaya', 'dalam', 'pada', 'atau', 'dan', 'juga', 'lebih', 'seperti', 'tentang', 'file', 'berkas', 'kode', 'code', 'mau', 'ingin', 'dong', 'tapi', 'yang', 'adalah', 'ada', 'tidak', 'bisa']);
+function kataPenting(t) {
+  return new Set((String(t || '').toLowerCase().match(/[a-z0-9]{4,}/g) || []).filter(k => !KATA_UMUM.has(k)));
+}
+// Cadangan bila penentu maksud AI gagal: tebak dari kata-kata saja, dan hati-hati (lebih baik mengira lanjut).
+function permintaanBaru(teks, daftar, riwayat) {
+  const t = String(teks || '');
+  if (RE_PROYEK_BARU.test(t)) return true;
+  const adaBerkasLama = daftar.length > 0 || riwayat.some(m => m.role === 'assistant' && String(m.content).includes('[[FILE:'));
+  if (!adaBerkasLama) return false;
+  if (RE_RUJUK.test(t) || RE_UBAH_AWAL.test(t) || RE_KELUHAN.test(t)) return false;
+  const rendah = t.toLowerCase();
+  if (daftar.some(b => { const dasar = String(b.nama || '').toLowerCase().replace(/\.[a-z0-9]+$/, ''); return dasar.length >= 3 && rendah.includes(dasar); })) return false;
+  if (!RE_BUAT_BARU.test(t) || t.length < 25) return false;
+  const lama = kataPenting(daftar.map(b => b.nama).join(' ') + ' ' + riwayat.slice(-4).map(m => String(m.content).slice(0, 600)).join(' '));
+  const baru = [...kataPenting(t)];
+  return baru.length >= 2 && baru.filter(k => lama.has(k)).length === 0;
+}
+// Riwayat untuk proyek baru: buang berkas dan jawaban panjang lama; sisakan pesan pengguna terakhir dan tanya-jawab singkat yang mungkin masih relevan.
+function isolasiProyek(msgs) {
+  const sisa = msgs.filter(m => !(m.role === 'assistant' && (String(m.content).includes('[[FILE:') || String(m.content).includes('[Berkas dibuat:') || String(m.content).includes('<<<<<<< SEARCH') || String(m.content).length > 900))).slice(-3);
+  while (sisa.length > 1 && sisa[0].role !== 'user') sisa.shift();
+  return sisa;
 }
 
 // ===== DATA LOKASI NYATA: cuaca dan jadwal sholat dari koordinat pengguna =====
@@ -447,6 +479,7 @@ MEMAHAMI MAKSUD DAN KELUHAN (utama):
 - Keluhan seperti "tidak bisa", "error", "salah", "kok begini", "tidak jalan", "masih sama", "bukan itu", "formatnya salah" adalah laporan masalah atas jawaban atau berkas terakhirmu. Langsung cari kemungkinan penyebabnya dari konteks, perbaiki, lalu berikan hasil yang sudah diperbaiki. Jangan mulai dengan permintaan maaf panjang atau pertanyaan balik, dan jangan mengulang jawaban yang sama persis; bila pengguna bilang masih sama, ganti pendekatannya.
 - Bila benar-benar tidak bisa disimpulkan, ajukan SATU pertanyaan yang spesifik (bukan daftar pertanyaan), dan tetap beri langkah terbaik yang bisa dikerjakan sekarang.
 - Bila ada beberapa tafsiran, pilih yang paling umum dan tawarkan alternatifnya dalam satu baris.
+- Setiap permintaan membuat sesuatu yang konsepnya berbeda dari yang sebelumnya adalah proyek BARU. Jangan membawa nama, kode, struktur, istilah, atau asumsi dari berkas atau topik lama ke proyek baru, dan jangan mengaitkan keduanya tanpa dasar. Hanya lanjutkan hal lama bila pengguna merujuknya atau topiknya jelas sama.
 
 STANDAR KUALITAS JAWABAN:
 - Pahami maksud sebenarnya di balik pertanyaan, bukan hanya kata-katanya, lalu jawab kebutuhan itu.
@@ -502,7 +535,7 @@ KEJUJURAN ISI BERKAS (wajib):
 - Untuk membuat gambar, arahkan pengguna menekan tombol Buat Gambar di aplikasi (jangan mencoba menggambar dengan teks).`;
 
     const RE_BALASAN_NGAWUR = /\b(sebagai model bahasa|saya mengarang|versi paket fiktif|file tidak ada tapi|berdasarkan asumsi saya)\b/i;
-    const riwayatTersaring = msgs
+    let riwayatTersaring = msgs
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map(m => {
         let c = m.content.trim().slice(0, /^\s*\[Membalas: "/.test(m.content) ? 20000 : 1800);
@@ -520,6 +553,14 @@ KEJUJURAN ISI BERKAS (wajib):
     // ===== FILE LAMPIRAN PENGGUNA (teks hasil baca di aplikasi) =====
     const dok = typeof body.dokumen === 'string' ? body.dokumen.slice(0, 52000) : '';
     let daftarBerkas = ringkasDaftarBerkas(body.berkas);
+    // Proyek baru (konsep berbeda dari berkas lama): berkas dan riwayat lama tidak boleh ikut terbawa.
+    const namaDokKini = String(body.namaDokumen || 'berkas').replace(/[\r\n"]/g, ' ').slice(0, 80);
+    const proyekBaru = body.baru === true || (!niat && !dok && permintaanBaru(String(teksTanya), daftarBerkas, riwayatTersaring));
+    if (proyekBaru) {
+      daftarBerkas = dok ? daftarBerkas.filter(b => b.nama === namaDokKini) : [];
+      riwayatTersaring = isolasiProyek(riwayatTersaring);
+      aktivitas('Memulai proyek baru, berkas lama tidak dipakai');
+    }
     if (!daftarBerkas.length && dok) daftarBerkas = [{ nama: String(body.namaDokumen || 'berkas').replace(/[\r\n"]/g, ' ').slice(0, 80), asal: 'diunggah pengguna', ver: 1, baris: 0, status: 'penuh', dokumen: false }];
     const namaDok = String(body.namaDokumen || 'berkas').replace(/[\r\n"]/g, ' ').slice(0, 80);
 
@@ -534,6 +575,7 @@ KEJUJURAN ISI BERKAS (wajib):
       ...riwayatBersih
     ];
     cleanMsgs.splice(1, 0, { role: 'system', content: infoWaktu(body.tz) + '\n\n' + ATURAN_BALAS });
+    if (proyekBaru) cleanMsgs.splice(1, 0, { role: 'system', content: 'PERMINTAAN BARU: pesan terakhir pengguna adalah proyek atau konsep baru yang berdiri sendiri. Abaikan konsep, kode, nama, struktur, dan istilah dari berkas atau percakapan sebelumnya. Jangan mengaitkannya dengan hal lama kecuali pengguna menyebutnya lagi di pesan ini. Kerjakan hanya berdasarkan isi pesan terakhir; jika ada detail penting yang belum disebut, ambil asumsi paling umum dan sebutkan dalam satu kalimat.' });
     if (daftarBerkas.length) {
       cleanMsgs.splice(1, 0, { role: 'system', content: konteksBerkas(dok, daftarBerkas) });
       if (dok) {
