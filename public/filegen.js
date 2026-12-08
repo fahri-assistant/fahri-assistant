@@ -366,7 +366,7 @@
       var lama = b.textContent; b.disabled = true; b.textContent = '⏳ Menyiapkan...';
       var hasil = lama;
       try { await aksi(); hasil = '✅ Selesai'; }
-      catch (e) { if (!(e && e.name === 'AbortError')) { hasil = '⚠️ Gagal, ketuk lagi'; try { console.error('FILE:', e); } catch (_) {} } }
+      catch (e) { if (!(e && e.name === 'AbortError')) { hasil = '⚠️ Gagal, ketuk lagi'; try { void 0; } catch (_) {} } }
       b.textContent = hasil;
       setTimeout(function () { b.textContent = lama; b.disabled = false; }, 1800);
       if (hasil === lama) b.disabled = false;

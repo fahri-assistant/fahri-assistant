@@ -317,7 +317,7 @@ body:not(.f-ready) #f-fitur-fab{visibility:hidden}
   window.alert=function(m){
     var t=String(m==null?'':m);
     try{ if(window.__f_showAppPopup){ window.__f_showAppPopup({ icon:'ℹ️', title:'Info', msg:t.replace(/&/g,'&amp;').replace(/</g,'&lt;'), okText:'OK' }); return; } }catch(e){}
-    try{ console.log(t); }catch(e){}
+    try{ void 0; }catch(e){}
   };
 })();
 </script>
@@ -385,7 +385,7 @@ async function speakText(btn, rawText){
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'id-ID'; u.rate = 1.0; u.pitch = 1.0; u.volume = 1.0;
     window.speechSynthesis.speak(u);
-  }catch(e){ console.log("TTS error", e); }
+  }catch(e){ void 0; }
   }
 /* === TTS 3: addBubble UDAH ADA TOMBOL 🔊 === */
 function addBubble(text,who,isHtml){const d=document.createElement('div');d.className='bubble '+who;if(isHtml)d.innerHTML=text;else d.textContent=text;if(who==='ai'){const b=document.createElement('button');b.className='tts-btn';b.textContent='🔊';b.onclick=function(){speakText(b,text)};d.appendChild(b)}if(welcomeEl)welcomeEl.style.display='none';if(who==='ai'&&!isHtml&&/^Sedang memproses jawaban/.test(text)){const k=document.createElement('span');k.className='f-titik';k.innerHTML='<i></i><i></i><i></i>';d.insertBefore(k,d.firstChild)}chatEl.appendChild(d);chatEl.scrollTop=chatEl.scrollHeight;return d}
@@ -469,7 +469,7 @@ window.__f_askAI = async function(loading2){
       };
       if(TI){ TI(loading2, html, reply, doneFn); } else { loading2.innerHTML=html; doneFn(); }
       history.push({role:'assistant',content:reply}); saveHistory(); saveLog('assistant',reply);
-    }catch(e){ window.__f_failBubble(loading2, navigator.onLine===false?'Tidak ada koneksi internet. Periksa jaringan Anda, lalu coba kembali.':'Mohon maaf, server sedang sibuk. Silakan coba kembali. [detail: '+String((e&&e.name)||'')+' '+String((e&&e.message)||e).slice(0,160)+']'); }
+    }catch(e){ window.__f_failBubble(loading2, navigator.onLine===false?'Tidak ada koneksi internet. Periksa jaringan Anda, lalu coba kembali.':'Mohon maaf, server sedang sibuk. Silakan coba kembali.'); }
 };
 async function send(){const t=inputEl.value.trim();if(!t)return;lastUserText=t;if(window.__f_routing) return; var _K=window.__f_balas||null; if(_K && window.__f_batalBalas) window.__f_batalBalas(); window.__f_routing=true; var _N=null; try{ _N=await window.__f_niat((_K?'[Membalas: "'+_K.teks.slice(0,300)+'"] ':'')+t); }catch(e){ _N=null; } window.__f_routing=false; if(window.__f_pendingImg && (_N ? _N.niat==='edit_foto' : (function(x){var verb=/\b(jadikan|jadi|menjadi|ubah|ubahlah|ubahin|ganti|gantikan|edit|hapus|hilangkan|tambah|tambahkan|buat|buatkan|bikin|bikinkan|warnai|perbaiki|perjelas|pakaikan|rapikan|convert|remove|change|turn|make|add|style|gaya|latar|background)\b/i;var tanya=/\?\s*$|^\s*(apa|apakah|siapa|berapa|kenapa|mengapa|bagaimana|gimana|dimana|di mana|kapan|jelaskan|jelasin|deskripsikan|bacakan|baca|terjemahkan|artikan|sebutkan|ini apa|ini siapa|what|who|why|how|describe|explain|read|translate)\b/i;if(tanya.test(x) && !/^\s*(ubah|jadikan|ganti|hapus|edit|buat)/i.test(x)) return false;if(/\b(kode|code|error|eror|bug|script|program|fungsi|syntax|log)\b/i.test(x)) return false; return verb.test(x) || x.length>=30; })(t))){var _pi=window.__f_pendingImg;window.__f_pendingImg=null;window.__f_pendingThumb=null;var _vb=document.getElementById('f-vision-bar');if(_vb)_vb.remove();var _pv=document.getElementById('f-foto-preview');if(_pv)_pv.remove();inputEl.value='';window.__f_editFotoAI(_pi,t);return;}var tampil=t.replace(/\[(Jawab[^\]]*|Auto Translate[^\]]*)\]\s*/g,'').trim()||t;var vb=document.getElementById('f-vision-bar'); if(vb) vb.remove();var pend=window.__f_pendingImg; if(pend){ var esc1=tampil.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); addBubble('<img src="'+pend+'" style="max-width:200px;border-radius:12px;display:block;margin-left:auto;margin-bottom:6px"><div>'+esc1+'</div>','user',true); } else { var _F=window.__f_ambilChip?window.__f_ambilChip():null; if(window.__f_userBubble) window.__f_userBubble(tampil,_K,_F); else addBubble(tampil,'user'); } var pv=document.getElementById('f-foto-preview'); if(pv) pv.remove();inputEl.value='';history.push({role:'user',content:(_K ? '[Membalas: "'+_K.teks+'"]\n' : '')+t, img: window.__f_pendingThumb || undefined, file: (typeof _F!=='undefined' && _F) ? _F : undefined});saveHistory();saveLog('user',t);const low=t.toLowerCase();const adaFoto=!!window.__f_pendingImg;var isBukanGambar = /\b(file|dokumen|pdf|word|excel|csv|teks|tulisan|artikel|cerita|email|surat|pesan|jadwal|rencana|daftar|tabel|ringkasan|rangkuman|kode|program|script|fungsi|sql|html|css|js|python|soal|kuis|rumus|catatan|resume|cv)\b/i.test(low);
 var isPerintahGambar = /\b(gambar|lukis|lukiskan|draw|ilustrasi|foto|sketsa|poster|logo|wallpaper|kartun|animasi|komik|vektor)\b/i.test(low) || /\b(buat|buatkan|bikin|bikinkan)\s+(gambar|lukisan|ilustrasi|foto|sketsa|poster|logo|wallpaper|kartun|animasi|komik)\b/i.test(low);
@@ -587,28 +587,41 @@ window.__f_getChat = function(){ return document.querySelector('#chat')||documen
 var F_VOICE_KEY='f_tts_voice';
 function fVoiceSaved(){ try{ return localStorage.getItem(F_VOICE_KEY)||''; }catch(e){ return ''; } }
 function fVoiceSet(name){ try{ if(name) localStorage.setItem(F_VOICE_KEY,name); else localStorage.removeItem(F_VOICE_KEY); }catch(e){} }
-function fTTSNative(){ var C=window.Capacitor; try{ if(C&&C.isNativePlatform&&C.isNativePlatform()) return (C.Plugins&&C.Plugins.TextToSpeech)||null; }catch(e){} return null; }
+function fTTSNative(){ var C=window.Capacitor; try{ if(C&&C.isNativePlatform&&C.isNativePlatform()) return (C.Plugins&&C.Plugins.TextToSpeech)||(C.registerPlugin&&C.registerPlugin('TextToSpeech'))||null; }catch(e){} return null; }
+/* Daftar suara disimpan di variabel sendiri (bukan di objek plugin, karena objek plugin tidak menyimpan properti) */
+var fNativeVoices=null, fNativePromise=null;
+function fLoadNativeVoices(){
+  var P=fTTSNative(); if(!P) return Promise.resolve(null);
+  if(fNativeVoices) return Promise.resolve(fNativeVoices);
+  if(fNativePromise) return fNativePromise;
+  fNativePromise=Promise.resolve(P.getSupportedVoices()).then(function(r){
+    var all=(r&&r.voices)||[];
+    fNativeVoices=all.map(function(v,i){ return {idx:i,name:String(v.name||v.voiceURI||''),lang:String(v.lang||''),lokal:(v.localService!==false)}; });
+    return fNativeVoices;
+  }).catch(function(){ fNativePromise=null; return []; });
+  return fNativePromise;
+}
+function fIsId(l){ return /^(id|in)([-_]|$)/i.test(String(l||'')); }
 /* Daftar suara Bahasa Indonesia (native: plugin; web: browser) */
 window.__f_listVoices=function(){
   var P=fTTSNative();
   if(P){
-    return Promise.resolve(P.getSupportedVoices()).then(function(r){
-      var all=(r&&r.voices)||[];
-      P.__cacheVoices = all.map(function(v,i){ return {idx:i,name:v.name,lang:v.lang||''}; });
-      return P.__cacheVoices.filter(function(v){ return /^id/i.test(v.lang); });
-    }).catch(function(){ return []; });
+    return fLoadNativeVoices().then(function(all){
+      var f=(all||[]).filter(function(v){ return fIsId(v.lang); });
+      f.forEach(function(v,n){ var m=/-x-([a-z0-9]+)/i.exec(v.name); v.label='Suara '+(n+1)+(m?' ('+m[1].toUpperCase()+')':'')+' · '+(v.lokal?'Offline':'Online'); });
+      return f;
+    });
   }
   var list=('speechSynthesis' in window)? window.speechSynthesis.getVoices() : [];
-  return Promise.resolve(list.map(function(v,i){ return {idx:i,name:v.name,lang:v.lang||''}; }).filter(function(v){ return /^id/i.test(v.lang); }));
+  var lihat={};
+  return Promise.resolve(list.map(function(v,i){ return {idx:i,name:v.name,lang:v.lang||'',label:v.name}; }).filter(function(v){ if(!fIsId(v.lang)||lihat[v.name]) return false; lihat[v.name]=1; return true; }));
 };
+window.__f_voiceNativeReady=function(){ return fLoadNativeVoices(); };
 /* opsi tambahan untuk speak() native: indeks suara yang dipilih */
 window.__f_voiceNativeOpt=function(){
-  var nm=fVoiceSaved(); if(!nm) return {};
-  var P=fTTSNative(); var idx=-1;
-  if(!P || !P.__cacheVoices) { if(P) window.__f_listVoices(); return {}; }
-  var arr=P.__cacheVoices;
-  for(var i=0;i<arr.length;i++){ if(arr[i].name===nm){ idx=arr[i].idx; break; } }
-  return idx>=0? { voice: idx } : {};
+  var nm=fVoiceSaved(); if(!nm||!fNativeVoices) return {};
+  for(var i=0;i<fNativeVoices.length;i++){ if(fNativeVoices[i].name===nm) return { voice: fNativeVoices[i].idx }; }
+  return {};
 };
 /* suara untuk SpeechSynthesisUtterance (web) */
 window.__f_voiceWebObj=function(){
@@ -640,7 +653,7 @@ function fVoiceOverlay(){
     var aktif=fVoiceSaved();
     box.insertBefore(tombol('Otomatis (default HP)', !aktif, function(){ fVoiceSet(''); ov.remove(); fVoiceNotif('Suara diatur ke default HP.'); }), tutup);
     list.forEach(function(v){
-      box.insertBefore(tombol(v.name+' ('+v.lang+')', aktif===v.name, function(){ fVoiceSet(v.name); ov.remove(); fVoiceNotif('Suara: '+v.name); window.__f_bicara('Halo, ini suara pilihan kamu.'); }), tutup);
+      box.insertBefore(tombol(v.label||v.name, aktif===v.name, function(){ fVoiceSet(v.name); ov.remove(); fVoiceNotif('Suara: '+(v.label||v.name)); window.__f_bicara('Halo, ini suara pilihan kamu.'); }), tutup);
     });
   });
 }
@@ -655,7 +668,7 @@ setInterval(function(){
   box.appendChild(it);
 },1000);
 /* Muat cache suara native (dipakai saat bicara) */
-setTimeout(function(){ var P=fTTSNative(); if(P){ window.__f_listVoices().then(function(){}); } },2000);
+setTimeout(function(){ try{ window.__f_voiceNativeReady(); }catch(e){} },1500);
 window.__f_bicara = function(t){
   t=(t||'').toString().replace(/[*#_`]/g,'').trim().slice(0,600); if(!t) return;
   var C=window.Capacitor, P=null;
@@ -1213,8 +1226,8 @@ window.__f_simpanGambar = async function(src, nama){
     return 'ok';
   }catch(e){
     if(e && (e.name==='AbortError' || e.message==='Share canceled')) return 'batal';
-    console.error('SIMPAN GAMBAR:',e);
-    info((e && e.message) ? e.message : 'Gambar tidak bisa disimpan. Silakan coba kembali.');
+    void 0;
+    info('Gambar tidak bisa disimpan. Silakan coba kembali.');
     return 'gagal';
   }
 };
@@ -1689,7 +1702,7 @@ function fJadwalkanSholat(L){
       .then(function(){ return P.getPending(); }).catch(function(){ return { notifications:[] }; })
       .then(function(pen){ var ids=((pen&&pen.notifications)||[]).map(function(n){ return { id:n.id }; }); return ids.length?P.cancel({ notifications:ids }):null; }).catch(function(){})
       .then(function(){ return daftar.length?P.schedule({ notifications:daftar }):null; });
-  }).catch(function(e){ console.log('Jadwal pengingat sholat gagal',e); });
+  }).catch(function(e){ void 0; });
 }
 function fNotifPopup(icon,judul,msg){ (window.__f_showAppPopup||function(o){ alert(o.msg); })({ icon:icon, title:judul, msg:String(msg).replace(/</g,'&lt;'), okText:'OK' }); }
 function fNotifUI(){
@@ -1869,7 +1882,7 @@ setTimeout(jalan, 1500);
   }
   function saveNow(){
     var r=ref(); if(!r) return;
-    var msgs=history.slice(-200); for(var i=0;i<msgs.length && JSON.stringify(msgs).length>800000;i++){ if(msgs[i].img){ msgs[i]=Object.assign({},msgs[i]); delete msgs[i].img; } } r.set({ messages: msgs, updatedAt: Date.now() }).catch(function(e){ console.log('Simpan riwayat akun gagal', e); });
+    var msgs=history.slice(-200); for(var i=0;i<msgs.length && JSON.stringify(msgs).length>800000;i++){ if(msgs[i].img){ msgs[i]=Object.assign({},msgs[i]); delete msgs[i].img; } } r.set({ messages: msgs, updatedAt: Date.now() }).catch(function(e){ void 0; });
   }
   function schedule(){ clearTimeout(cloudT); cloudT=setTimeout(saveNow, 1500); }
   var localSave=saveHistory;
@@ -1889,7 +1902,7 @@ setTimeout(jalan, 1500);
       } else if(local.length){
         schedule();
       }
-    }).catch(function(e){ cloudReady=true; console.log('Muat riwayat akun gagal', e); });
+    }).catch(function(e){ cloudReady=true; void 0; });
   }
   try{
     firebase.auth().onAuthStateChanged(function(u){
@@ -2564,8 +2577,10 @@ window.__f_bicara2=function(teks){
       if(hentiFlag||i>=potong.length){ selesai(); return; }
       var kal=potong[i++];
       if(P){
-        var opt=Object.assign({text:kal,lang:'id-ID',rate:rate,pitch:1.0,volume:1.0}, window.__f_voiceNativeOpt?window.__f_voiceNativeOpt():{});
-        Promise.resolve(P.speak(opt)).then(berikut).catch(function(){ web(kal); });
+        Promise.resolve(window.__f_voiceNativeReady?window.__f_voiceNativeReady():null).catch(function(){}).then(function(){
+          var opt=Object.assign({text:kal,lang:'id-ID',rate:rate,pitch:1.0,volume:1.0}, window.__f_voiceNativeOpt?window.__f_voiceNativeOpt():{});
+          return P.speak(opt);
+        }).then(berikut).catch(function(){ web(kal); });
       } else web(kal);
     }
     berikut();
@@ -2628,7 +2643,7 @@ function mulaiDengar(cb){
             fetch(API_STT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:fr.result})})
               .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); })
               .then(function(x){ if(!x.ok) throw new Error((x.j&&x.j.error)||'Suara belum dapat diproses.'); resolve(String(x.j.teks||'').trim()); })
-              .catch(function(e){ galat('jaringan',(e&&e.message)||'Suara belum dapat diproses. Periksa internet Anda.'); });
+              .catch(function(e){ galat('jaringan','Suara belum dapat diproses. Periksa internet Anda.'); });
           };
           fr.onerror=function(){ galat('jaringan','Rekaman tidak dapat dibaca.'); };
           fr.readAsDataURL(blob);
@@ -2683,7 +2698,7 @@ window.startVoice=function(){
     window.__f_dengarAktif=null; sembunyiPill();
     if(!txt){ info('Tidak terdengar. Coba lagi ya.'); return; }
     inp.value=(inp.value?inp.value.trim()+' ':'')+txt; picuInput(inp); inp.focus();
-  }).catch(function(e){ window.__f_dengarAktif=null; sembunyiPill(); info((e&&e.message)||'Mikrofon belum berfungsi.'); });
+  }).catch(function(e){ window.__f_dengarAktif=null; sembunyiPill(); info((e&&e.kode&&e.message)||'Mikrofon belum berfungsi.'); });
 };
 /* tombol mikrofon yang dibuat lebih awal masih menunjuk fungsi lama: arahkan ulang */
 setInterval(function(){
@@ -2741,7 +2756,7 @@ window.openNgobrol=function(){
       if(!aktif) return; ctl=null;
       if(!txt){ salah++; if(salah>=2){ diam('Tidak terdengar. Ketuk lingkaran untuk bicara lagi.'); return; } status('Tidak terdengar, mencoba lagi…'); setTimeout(dengar,400); return; }
       salah=0; tampilTeks('Kamu: '+txt); kirim(txt);
-    }).catch(function(e){ ctl=null; if(!aktif) return; diam((e&&e.message)||'Mikrofon belum berfungsi.'); });
+    }).catch(function(e){ ctl=null; if(!aktif) return; diam((e&&e.kode&&e.message)||'Mikrofon belum berfungsi.'); });
   }
   function kirim(txt){
     tahap='pikir'; lingkaran('pikir'); status('💭 Fahri sedang menjawab…');
@@ -2868,13 +2883,13 @@ window.fetch=function(input,init){
           var _lm='', _la=''; if(Array.isArray(p.messages)){ for(var _i=p.messages.length-1;_i>=0;_i--){ var _m=p.messages[_i]; if(!_m) continue; if(!_lm && _m.role==='user') _lm=String(_m.content||''); else if(!_la && _m.role==='assistant') _la=String(_m.content||''); if(_lm && _la) break; } }
           var _K=window.__f_konteksBerkas?window.__f_konteksBerkas(_lm,p.niat,{coding:p.coding===true,asisten:_la}):null;
           if(_K){ if(_K.teks) p.dokumen=_K.teks; p.namaDokumen=_K.nama; p.berkas=_K.daftar; }
-        }catch(_e){ try{ console.error('Berkas tidak terkirim:',_e); }catch(_x){} }
+        }catch(_e){ try{ void 0; }catch(_x){} }
       }
       init=Object.assign({},init,{body:JSON.stringify(p)});
     }
   }catch(e){}
   var hasil=fetchAsli(input,init);
-  if(chatReq) hasil=hasil.then(function(r){ try{ var m=r.headers.get('X-Fahri-Model'); if(m){ window.__f_modelTerakhir=m; lset('f_model_terakhir',m); } }catch(e){} return r; });
+  
   return hasil;
 };
 
@@ -3011,28 +3026,12 @@ document.addEventListener('click',function(e){
    Bila angkanya tidak sama atau tidak berubah, berarti salah satunya belum diperbarui. */
 (function(){
 if(window.__fahriDiagVersi) return; window.__fahriDiagVersi=true;
-var UI='1.7.0', ENDPOINT='https://fahri-assistant.vercel.app/api/chat', terakhir=0;
-function tulis(teksServer){
-  var el=document.querySelector('#drawer .drawer-ver'); if(!el) return;
-  var mt=window.__f_modelTerakhir||''; try{ mt=mt||localStorage.getItem('f_model_terakhir')||''; }catch(e){}
-  el.innerHTML='Fahri Assistant v'+UI+' (tampilan)<br>'+teksServer+(mt?'<br>Jawaban terakhir: '+mt.replace(/</g,'&lt;'):'')+'<br>buatan FahriAI';
-}
-function cek(){
-  if(Date.now()-terakhir<15000) return; terakhir=Date.now();
-  tulis('Server: memeriksa...');
-  var c=new AbortController(), t=setTimeout(function(){ c.abort(); },6000);
-  fetch(ENDPOINT,{method:'GET',signal:c.signal}).then(function(r){ clearTimeout(t); return r.json(); }).then(function(j){
-    var info='Server: v'+j.versi+' | AI utama: '+(j.gemini?'Gemini'+(j.googleSearch?' + Google Search':''):'Groq (Gemini tidak aktif)');
-    if(j.versi!==UI) info+=' | VERSI BERBEDA';
-    if(j.geminiTerakhir && j.geminiTerakhir.ok===false) info+=' | Gemini error '+(j.geminiTerakhir.status||'')+' '+String(j.geminiTerakhir.pesan||'').slice(0,70).replace(/</g,'&lt;');
-    tulis(info);
-  }).catch(function(){ clearTimeout(t); tulis('Server: tidak terjangkau'); });
-}
+function tulis(){ var el=document.querySelector('#drawer .drawer-ver'); if(!el) return; el.innerHTML='Fahri Assistant<br>buatan FahriAI'; }
 document.addEventListener('click',function(e){
   var b=e.target&&e.target.closest?e.target.closest('#btnMenu,#f-h-menu,[id*="menu"],.menu-btn'):null;
-  if(b) setTimeout(cek,300);
+  if(b) setTimeout(tulis,300);
 },true);
-setTimeout(cek,2500);
+setTimeout(tulis,1500);
 })();
 </script>
 

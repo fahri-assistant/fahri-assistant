@@ -68,8 +68,8 @@ function pasang(id, provName){
     } catch(err) {
       var kode=(err && (err.code || err.message)) || '';
       if(/cancel|cancelled|popup-closed-by-user|SIGN_IN_CANCELED/i.test(String(kode))) return;
-      console.error('LOGIN gagal:',err);
-      alert('Login belum berhasil. Silakan coba kembali.'+(kode?' ['+String(kode).slice(0,160)+']':''));
+      void 0;
+      alert('Login belum berhasil. Silakan coba kembali.');
     } finally { window.__authBusy=false; }
   };
 }
@@ -81,7 +81,7 @@ function pasangSemua(){
   var lo=document.getElementById('btnLogout');
   if(lo){ lo.onclick=async function(){
     try { if(isNative() && window.FahriNativePlugins && window.FahriNativePlugins.FirebaseAuthentication) await window.FahriNativePlugins.FirebaseAuthentication.signOut(); }
-    catch(e){ console.warn('Native signOut:',e); }
+    catch(e){ void 0; }
     await authObj.signOut();
   }; }
 }
