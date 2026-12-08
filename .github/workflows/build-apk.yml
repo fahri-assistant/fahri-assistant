@@ -138,9 +138,24 @@ jobs:
           npx cap sync android
       - name: Pakai kunci debug tetap
         run: |
+          echo "MIIKZgIBAzCCChAGCSqGSIb3DQEHAaCCCgEEggn9MIIJ+TCCBcAGCSqGSIb3DQEHAaCCBbEEggWtMIIFqTCCBaUGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFBGmuc0HFV60jXfgbzrtPUVZ+9nqAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQAPgeRJxQvOeqIQo24Oaz4ASCBNCf0XJCxVzWK259oppujhM3gJaIZrB8YS0yMAYgQAw0iCeR9K/Cq8MIZcnJQXlfBf5aH/2CgZAnAteI0J6lm5hhK+KdAMyPWQyrEBdPDt9uT/IhdmeWklCjOqcl7aihgRB4olqahtpRxU09xvq7iq82IfHEt3D2fXJhHKpm90GnPBTszF7FELsW34Vr6HKDJY3qpr+lYEPcPwZCEONwn+tqk6LeRoz3pMia+xhSHh376438pej72EJsKtdHHQzP08gpBFCqQ90HN35huHIUc1Z7HzDHe8W+pgJjsItecMGNG9BIYLCefFrS/gJ3NNfdDEx55YCsGfw1QiG8dDLvVmJaIb2CP8sk0bBZRs3WoobjUWzQwPNqd4jneEIT14ggtc18lQMLuf5UPHjfJspDAkDuApyYPTy95dZD+gD8g4OU/gxSSmCtGBsQoaVp/+hiPhAGDPrgY4Rt7OEYnZzdtq3eMuOMHtIv2MiBrKIIkocYdLfg2nm9ZU2LFK5jAdJdInw0Dqatfrd13CEqzDURZvDW080JQyOT9yy0VgKxjBoNUP6srvTH6tnAKNoDJX6WBuNfKg1/LtJaz8OcHL3BujtTERY/AwyW32WxkMEcHmnHad5fJtrPiKXbjjwmEX8q2VLy57lrFRx1k24P5PS3aEPf3yGAWp4mRn2n9B5M476JAl9yse/oa4/F1JhDRoGLjOfX6GTEzLKgJpeVBYJwnqjE0NELtLrTS/+Edom594PYOkQLZNCKe8IcNu9iMlIasTmmjkO8+POCPKI/FZ1JdCPydEt5BYqge+1aQLqQwSZGYVPjsHRv1EkwvoD/4YXgabf2DdrVNciJDM7VZr8QGPP7EwWVZ6ShhPOMQm181QUyOewY8b8POsXMo/4725g29cL7amnrAGr5QibFecpQN3m6RcVY0E4PsUg5wpLk80D2uj060MDGLV+EoCWaZ5ey4mBFD26mM2m/l8u+MORB6yMWW0ZR056l4Vtgl6Cix+W3PjkyWZAznnTavRI6THptvUAnBHAE0PQf9uDWSq0/3xwtR3P1X1wiupZwIZAK5GxPYU58cmDz1uKM1JqhNsFK+D6Blj/LKwk5cWT7MHjeNS4ChtEasdAIfjcbTxsmIhonIsgboOimKa18zlcf9gcGK9xMdN6PqG7jey4hX/FwR6/o1H+k4a9eiSOpYJQWx7KPdv50wgNheFWC7MXeH5PA4HglSeyNSQsJB71v2ew0gqPRezM5AiFd9ftYuCziqs1MakCNORKH9j1tPRC4DOuW9OHPBCrHCmiehF8T9B5pomlt5JGU/1RmpLZlCVb1inP+PpOh4OidMFnCOGR+UMtNJ1AYEqyp1OGSCyfrGtWo4phDVTwviuGoMFtptJxD4lGqw0iAMiE1CbzC/xz/Sqq1W8v/LK/nkH3GXC3mcZB7zZsA9miPQ9czDahlFbQEOpp9CC1p+4bMYEujgY7EVUhDpoOw5kfrTcp0JV8CiWZI+9mTXWlYU4erX7Y83omNpXqlLCCqUj94sL/tO5Eqkq4ZXvbloAxIfq0RcnWbApr5SLNiFmqINfx+vdmxbhtIyWFVyeUSAjuhCPmJ+Jgwvr3mcX5SWrJIrX6Nj9Klh4oFXWs8YBOf/QhwprvXMXbFgxlSSTFSMC0GCSqGSIb3DQEJFDEgHh4AYQBuAGQAcgBvAGkAZABkAGUAYgB1AGcAawBlAHkwIQYJKoZIhvcNAQkVMRQEElRpbWUgMTc5NjY0OTA2OTQ0NjCCBDEGCSqGSIb3DQEHBqCCBCIwggQeAgEAMIIEFwYJKoZIhvcNAQcBMGYGCSqGSIb3DQEFDTBZMDgGCSqGSIb3DQEFDDArBBTQm/HA2/Giy+RYbn8f7SQWqRT3/gICJxACASAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEMs0D2LlQUGsN30ddXE3clqAggOgvA7oD/PkQwEbQU+rZPGgtGLZgUYGDl35Qiwpx53iEOp5oBlOnEUsNaAONFzxv8gmeOMfXt/22e4beIySIr2xpqV8LC0KyYN+s5lfL4vSSPAH94Dy+BHxtAJdRyD3fpWj4gO+Pe6K3O6s1jw/8C49liSElPCafvH/wvIC2qVBrVmm8zLwy3hqpxBHEa3bMHOEgfmi/7wBj/glSPdCiBSppeLpQTSnaGdh/atJdjPZKSi0WLew/rhIJRVsfdzu63ES4UHu6DPvEmqsR69MfIInQk0YNuF+cTprPlx+fvtZcy3aZQwVOeslc+3Xw9qZcBphWGZMbfCOzC15X2k1HFXqa4qMcHM7Xz2plKjPiqVPO+Sa1qj2v8cxOInBjUMz3c99QFGmDkhsXl186SUmQR5z8jjNkXp0Oz/L3qOlZW8ruyomG1rNq4KgK/hKCBXhd9mXdyJZ7XHMj2YjoH8w12/UmtxS6rtupODGc936byFFtcJz8L3MJW0461O4sEewdfeySRNJnSaZig7EEgI5BUzaxcowDX5Sa0G+zZMWYz/fRkZA1Y9ZnPYHjbllijoBOC3BHBADP+95yMkNSLtMIfdIbNZhdCcED62Tb5kq73iMBtQxbx04l7JNTYSY/QQjDLrX2tAc7hMVP987awnpbO3CL08sdL7aIO54s1UafKrAuT1uwaDT9fSb0M+To/tm4KFpRPL49PlntgIgP55fuPvu+Aqj+Ob38NKw50nVSDFEq7sTYuvC14fIroIXIMCm6LwQkYy0Y4HSczq2V27oLS4hoNm7trCZPl03GrwPMKPu+boTRPmC4tk+fWgjqAIBk1gNB6bjh2jmTxYJM5SVcZGqk3hFU+KBM1L8gvGVh5J+cpZkT+lHSh8ivl0aEejZX8hT5LcDbxc3chdgmIBVU/7ip2BxAtDJhTsk+sdvIRYRt662T6hIJzjzJCbBmfxArn+rJRmFfdA3go/RO02u1XuDXkSONVMSi4GTLOhlmfwf5ZP2WvgXpz64PJGRmC4fpAch10jWM8OI2fuPNP749tLfQdvLm2ZusrItRTKj9clQ/E6YDze4keRt4peC+p4wCR3IuIYPt9v+vhFsEpNiqpIzEyDuypg4+UsgIT2mrna7IiMkqIek1wJGXPPr15G2/NUS3lYDHse0MPFSTBmw9Nwt/HYVGhZZN0un4gy1F/TO+KXxSWcyTx2Z5E9VabmB0T2p4nnm/ukW9MiuWzffiYrtbjBNMDEwDQYJYIZIAWUDBAIBBQAEIJAJ1RgojZ1lSy+qDvlWvdRMkQXMpGstPYyT7vayA4/BBBT6+mdwhgM0wwm80TKTUijFqNXa/QICJxA=" | base64 -d > android/app/debug.keystore
           mkdir -p ~/.android
-          cp debug.keystore ~/.android/debug.keystore
-          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1|SHA256"
+          cp android/app/debug.keystore ~/.android/debug.keystore
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file('debug.keystore')
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                  }
+              }
+          }
+          GRADLE
+          echo "SHA-1 kunci yang dipakai:"
+          keytool -list -v -keystore android/app/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1"
       - name: Build APK
         run: |
           cd android
