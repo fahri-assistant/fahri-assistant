@@ -421,7 +421,7 @@ isi file
           ] }
         : { role: m.role, content: m.content });
       const kunciGemini = (process.env.GEMINI_API_KEY || '').trim();
-      if (!kunciGemini) console.error('VISION: GEMINI_API_KEY belum terpasang, memakai Cloudflare');
+      if (!kunciGemini) void 0;
       let visionErr = '';
       const batasVision = T0 + 32000;
       for (let coba = 1; coba <= 3 && kunciGemini; coba++) {
@@ -440,17 +440,17 @@ isi file
             const j = await r.json();
             const txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
             if (txt) return res.status(200).json({ reply: String(txt) });
-            visionErr = 'balasan kosong'; console.error('VISION: balasan kosong', JSON.stringify(j).slice(0, 300));
+            visionErr = 'balasan kosong'; void 0;
             break;
           }
           const detail = (await r.text()).slice(0, 300).replace(/\s+/g, ' ');
           visionErr = 'status ' + r.status + ' - ' + detail.slice(0, 160);
-          console.error('VISION: gagal ' + r.status + ' - ' + detail);
+          void 0;
           if ((r.status === 503 || r.status === 429) && coba < 3) { await new Promise(res2 => setTimeout(res2, 1500 * coba)); continue; }
           break;
         } catch (e) {
           visionErr = ((e && e.name === 'AbortError') ? 'Gemini terlalu lama menjawab' : ('error ' + (e && e.message ? e.message : e)));
-          console.error('VISION: error ' + (e && e.message ? e.message : e));
+          void 0;
           break;
         }
       }
@@ -478,21 +478,21 @@ isi file
             if (!r.ok) {
               const detail = (await r.text()).slice(0, 200).replace(/\s+/g, ' ');
               visionErr += ' | CF ' + p.api + ' ' + r.status + ' ' + detail.slice(0, 80);
-              console.error('VISION CF: ' + p.model + ' (' + p.api + ') gagal ' + r.status + ' - ' + detail);
+              void 0;
               continue;
             }
             const j = await r.json();
             const txt = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content)
               || (j && j.result && (j.result.response || (j.result.choices && j.result.choices[0] && j.result.choices[0].message && j.result.choices[0].message.content)));
             if (txt) return res.status(200).json({ reply: String(txt) });
-            console.error('VISION CF: balasan kosong', JSON.stringify(j).slice(0, 200));
+            void 0;
           } catch (e) {
-            console.error('VISION CF: error ' + (e && e.message ? e.message : e));
+            void 0;
             visionErr += ' | CF ' + p.api + ' ' + ((e && e.name === 'AbortError') ? 'timeout' : 'error');
           }
         }
       }
-      console.error('VISION gagal (akhir):', visionErr);
+      void 0;
       return res.status(200).json({ reply: 'Maaf, fotonya belum bisa saya baca saat ini. Coba kirim ulang sebentar lagi ya.' });
     }
 
@@ -600,7 +600,7 @@ isi file
           });
           clearTimeout(t);
           if (!r.ok) {
-            console.error('CODING ' + model + ' gagal ' + r.status);
+            void 0;
             return { ok: false, stop: r.status === 401 || r.status === 402 || r.status === 403 };
           }
           const d = await r.json();

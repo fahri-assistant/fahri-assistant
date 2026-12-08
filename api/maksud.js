@@ -152,7 +152,7 @@ export default async function handler(req, res) {
     const maksud = await tentukanMaksud(body);
     return res.status(200).json({ maksud });
   } catch (e) {
-    console.error('MAKSUD gagal:', e && e.message);
+    void 0;
     return res.status(200).json({ maksud: null });
   }
 }

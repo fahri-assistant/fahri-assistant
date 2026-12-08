@@ -44,9 +44,9 @@ async function tambah(kunci) {
       const j = await r.json();
       const n = Array.isArray(j) && j[0] && j[0].result;
       if (typeof n === 'number') return n;
-      console.error('KUOTA: balasan Redis tidak dikenal, memakai memori');
+      void 0;
     } catch (e) {
-      console.error('KUOTA: Redis gagal, memakai memori:', e && e.message ? e.message : e);
+      void 0;
     }
   }
   const n = (mem.get(kunci) || 0) + 1;
@@ -87,7 +87,7 @@ async function uidDariToken(req) {
     const sah = crypto.createVerify('RSA-SHA256').update(p[0] + '.' + p[1]).verify(pem, b64u(p[2]));
     return sah ? String(pay.sub) : null;
   } catch (e) {
-    console.error('KUOTA: token tidak dapat diverifikasi:', e && e.message ? e.message : e);
+    void 0;
     return null;
   }
 }

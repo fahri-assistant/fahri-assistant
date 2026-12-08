@@ -120,7 +120,7 @@ export default async function handler(req, res) {
   // Kuota per pengguna (kuota.js). Jenis 'gambar' sama dengan yang sudah dipakai /api/kuota dari aplikasi.
   // Bila kuota.js bermasalah, pakai batas darurat per IP supaya jatah Cloudflare tidak terkuras.
   let kuota = null;
-  try { kuota = await cekKuota(req, 'gambar'); } catch (e) { console.error('GAMBAR: cekKuota error:', e && e.message ? e.message : e); }
+  try { kuota = await cekKuota(req, 'gambar'); } catch (e) { void 0; }
   if (kuota && kuota.ok === false) return res.status(429).json({ error: kuota.pesan || 'Batas pembuatan gambar hari ini sudah tercapai. Silakan coba lagi besok.' });
   if (!kuota && terlaluBanyak(req, 'gambar-darurat', 10, 60 * 60 * 1000)) {
     return res.status(429).json({ error: 'Batas pembuatan gambar sementara tercapai. Silakan coba lagi nanti.' });
@@ -129,7 +129,7 @@ export default async function handler(req, res) {
   const akun = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
   const token = ((process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY || '').trim());
   if (!akun || !token) {
-    console.error('GAMBAR: CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN belum terpasang');
+    void 0;
     return res.status(503).json({ error: 'Fitur pembuat gambar sedang tidak tersedia. Silakan coba kembali nanti.' });
   }
 
@@ -145,7 +145,7 @@ export default async function handler(req, res) {
   const hasil = await buatCloudflare(akun, token, model, prompt, Math.max(8000, Math.min(sisa - 1000, 45000)));
 
   if (hasil.ok) return res.status(200).json({ image: hasil.image, model });
-  console.error('GAMBAR gagal: ' + hasil.err);
+  void 0;
   if (hasil.ditolak) return res.status(400).json({ error: 'Deskripsi gambar tidak dapat diproses. Silakan ubah deskripsinya, lalu coba kembali.' });
   return res.status(502).json({ error: 'Mohon maaf, gambar belum dapat dibuat saat ini. Silakan coba kembali beberapa saat lagi.' });
 }

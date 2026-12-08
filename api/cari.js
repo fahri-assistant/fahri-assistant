@@ -92,7 +92,7 @@ export default async function handler(req, res) {
     else return res.status(400).json({ ok: false, error: 'Sumber tidak dikenal' });
     return res.status(200).json({ ok: true, sumber, hasil });
   } catch (e) {
-    console.error('CARI gagal:', e && e.message);
+    void 0;
     return res.status(200).json({ ok: false, sumber, error: 'Sumber sedang tidak tersedia' });
   }
 }

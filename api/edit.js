@@ -86,7 +86,7 @@ export default async function handler(req, res) {
   const cfAkun = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
   const cfToken = ((process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY || '').trim());
   const adaCF = !!(cfAkun && cfToken);
-  if (!key && !adaCF) { console.error('EDIT: kunci belum terpasang di server'); return res.status(500).json({ error: 'Fitur edit foto sedang tidak tersedia. Silakan coba kembali nanti.' }); }
+  if (!key && !adaCF) { void 0; return res.status(500).json({ error: 'Fitur edit foto sedang tidak tersedia. Silakan coba kembali nanti.' }); }
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
@@ -117,7 +117,7 @@ export default async function handler(req, res) {
       const c = await editCloudflare(cfAkun, cfToken, modelCF, prompt, mimeCF, bufCF, dim(body.ow), dim(body.oh), Math.min(sisa - 8000, 28000));
       if (c.ok) return res.status(200).json({ image: c.image, model: modelCF });
       lastErr = c.err;
-      console.error('EDIT: ' + c.err);
+      void 0;
     } else {
       lastErr = 'cloudflare: foto terlalu besar untuk jalur ini';
     }
@@ -147,7 +147,7 @@ export default async function handler(req, res) {
 
       if (!r.ok) {
         lastErr = model + ': ' + r.status + ' ' + txt.slice(0, 160).replace(/\s+/g, ' ');
-        if (r.status === 401) { console.error('EDIT: kunci ditolak 401'); return res.status(502).json({ error: 'Fitur edit foto sedang tidak tersedia. Silakan coba kembali nanti.' }); }
+        if (r.status === 401) { void 0; return res.status(502).json({ error: 'Fitur edit foto sedang tidak tersedia. Silakan coba kembali nanti.' }); }
         continue;
       }
 
@@ -165,6 +165,6 @@ export default async function handler(req, res) {
       lastErr = model + ': ' + (e && e.name === 'AbortError' ? 'timeout' : (e && e.message) || 'error');
     }
   }
-  console.error('EDIT gagal:', lastErr);
+  void 0;
   return res.status(502).json({ error: 'Mohon maaf, foto belum dapat diedit saat ini. Silakan coba kembali beberapa saat lagi.' });
 }

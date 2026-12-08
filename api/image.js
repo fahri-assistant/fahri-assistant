@@ -18,11 +18,11 @@ export default async function handler(req, res) {
     const d = await r.json();
     const url = d?.data?.[0]?.url || d?.data?.[0]?.b64_json;
     if (!url) {
-      console.log('Together gagal:', JSON.stringify(d).slice(0,500));
-      return res.status(500).json({ error: 'Together lagi sibuk / key salah. Cek di Vercel -> Settings -> Environment Variables, namanya harus TOGETHER_API_KEY' });
+      void 0;
+      return res.status(500).json({ error: 'Fitur pembuat gambar sedang tidak tersedia. Silakan coba kembali nanti.' });
     }
     // Kalau Together ngasih base64, balikin jadi data URL
     const finalUrl = url.startsWith('data:') || url.startsWith('http') ? url : `data:image/png;base64,${url}`;
     return res.status(200).json({ imageUrl: finalUrl });
-  } catch(e){ return res.status(500).json({ error: 'Server gambar sibuk: '+e.message }); }
+  } catch(e){ return res.status(500).json({ error: 'Fitur pembuat gambar sedang sibuk. Silakan coba kembali beberapa saat lagi.' }); }
       }

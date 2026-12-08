@@ -82,12 +82,12 @@ export default async function handler(req, res) {
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
   const cfAkun = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
   const cfToken = ((process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY || '').trim());
-  if (!groqKey && !(cfAkun && cfToken)) { console.error('STT: kunci belum terpasang'); return res.status(500).json({ error: 'Fitur suara sedang tidak tersedia.' }); }
+  if (!groqKey && !(cfAkun && cfToken)) { void 0; return res.status(500).json({ error: 'Fitur suara sedang tidak tersedia.' }); }
 
   let hasil = { ok: false, err: '' };
   if (groqKey) hasil = await groq(buf, mime, groqKey);
   if (!hasil.ok && cfAkun && cfToken) { const g = hasil.err; hasil = await cloudflare(buf, cfAkun, cfToken); if (!hasil.ok) hasil.err = g + ' | ' + hasil.err; }
-  if (!hasil.ok) { console.error('STT gagal:', hasil.err); return res.status(502).json({ error: 'Suara belum dapat diproses. Silakan coba lagi.' }); }
+  if (!hasil.ok) { void 0; return res.status(502).json({ error: 'Suara belum dapat diproses. Silakan coba lagi.' }); }
   const teks = RE_HALU.test(hasil.teks) ? '' : hasil.teks;
   return res.status(200).json({ teks });
 }
