@@ -37,13 +37,40 @@
     return { nama: base + '.' + ext, ext: ext };
   }
 
-  var RE_FILE = /\[\[FILE:\s*([^\]\n]+?)\s*\]\]\r?\n?([\s\S]*?)(?:\[\[\/FILE\]\]|$)/g;
+  /* ---------- Pemeriksaan NYATA isi berkas sebelum ditampilkan ---------- */
+  function periksa(f) {
+    var cat = [], ok = [], isi = String(f.isi || ''), ext = f.ext;
+    if (f.terpotong) cat.push('Berkas kemungkinan terpotong karena jawaban terhenti sebelum selesai.');
+    if (!isi.trim()) { cat.push('Isi berkas kosong.'); return { catatan: cat, lolos: ok }; }
+    try {
+      if (ext === 'json') { try { JSON.parse(isi); ok.push('JSON valid'); } catch (e) { cat.push('JSON tidak valid, belum bisa dipakai apa adanya.'); } }
+      if (ext === 'js' && !/^\s*(import|export)\b/m.test(isi) && !/\bawait\b/.test(isi)) {
+        try { new Function(isi); ok.push('Sintaks JavaScript valid'); } catch (e) { if (e instanceof SyntaxError) cat.push('Sintaks JavaScript bermasalah, kemungkinan ada kurung atau kutip yang tidak lengkap.'); }
+      }
+      if (ext === 'csv' || ext === 'xlsx') {
+        var R = barisTabel(isi), w = R[0].length, beda = R.filter(function (r) { return r.length !== w; }).length;
+        if (R.length > 1 && beda) cat.push(beda + ' baris punya jumlah kolom berbeda dari baris judul.');
+        else if (R.length > 1) ok.push('Jumlah kolom tiap baris konsisten (' + R.length + ' baris, ' + w + ' kolom)');
+      }
+      if (ext === 'html' && /<!doctype html|<html[\s>]/i.test(isi) && !/<\/html>\s*$/i.test(isi)) cat.push('Penutup </html> tidak ditemukan, kemungkinan berkas terpotong.');
+      if (/^(docx|pdf|txt|md|csv|xlsx|html)$/.test(ext)) {
+        var ph = isi.match(/\[(?:[A-ZÀ-Ý][A-Za-zÀ-ÿ0-9\/ .-]{2,34}|perlu diverifikasi)\](?!\()/g) || [], uniq = [];
+        ph.forEach(function (p) { if (uniq.indexOf(p) < 0) uniq.push(p); });
+        if (uniq.length) cat.push(uniq.length + ' bagian perlu kamu isi: ' + uniq.slice(0, 4).join(', ') + (uniq.length > 4 ? ', dan lainnya' : '') + '.');
+      }
+    } catch (e) {}
+    return { catatan: cat, lolos: ok };
+  }
+
+  var RE_FILE = /\[\[FILE:\s*([^\]\n]+?)\s*\]\]\r?\n?([\s\S]*?)(\[\[\/FILE\]\]|$)/g;
   function parse(reply) {
     var files = [];
-    var teks = String(reply == null ? '' : reply).replace(RE_FILE, function (_, nama, isi) {
+    var teks = String(reply == null ? '' : reply).replace(RE_FILE, function (_, nama, isi, tutup) {
       isi = String(isi || '').replace(/^\s*```[a-zA-Z0-9]*\r?\n/, '').replace(/\r?\n```\s*$/, '').replace(/\s+$/, '');
       var n = bersihNama(nama);
-      files.push({ nama: n.nama, ext: n.ext, isi: isi });
+      var item = { nama: n.nama, ext: n.ext, isi: isi, terpotong: !tutup };
+      var hasilPeriksa = periksa(item); item.catatan = hasilPeriksa.catatan; item.lolos = hasilPeriksa.lolos;
+      files.push(item);
       return '';
     }).replace(/\n{3,}/g, '\n\n').trim();
     return { teks: teks, files: files };
@@ -355,6 +382,7 @@
       '.f-file{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(139,92,246,.16);border:1px solid rgba(167,139,250,.35)}' +
       '.f-file-i{font-size:26px;line-height:1}.f-file-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}' +
       '.f-file-t b{font-size:13px;word-break:break-all}.f-file-t span{font-size:11px;opacity:.7}' +
+      '.f-file-c{font-size:11.5px;line-height:1.4;color:#9A4A18}.f-file-ok{font-size:11.5px;line-height:1.4;color:#2F6B3F}' +
       '.f-file-b{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}' +
       '.f-file-b button{border:none;border-radius:99px;padding:8px 12px;font-size:12px;font-weight:700;color:#fff;background:#8b5cf6;cursor:pointer}' +
       '.f-file-b button.sek{background:#3f3f46}.f-file-b button:disabled{opacity:.6}';
@@ -386,6 +414,8 @@
       var n = document.createElement('b'); n.textContent = f.nama;
       var s = document.createElement('span'); s.textContent = LABEL[f.ext] || ('Berkas ' + f.ext.toUpperCase());
       t.appendChild(n); t.appendChild(s);
+      (f.lolos || []).forEach(function (x) { var o = document.createElement('div'); o.className = 'f-file-ok'; o.textContent = '✓ ' + x; t.appendChild(o); });
+      (f.catatan || []).forEach(function (x) { var c = document.createElement('div'); c.className = 'f-file-c'; c.textContent = '⚠️ ' + x; t.appendChild(c); });
       var bt = document.createElement('div'); bt.className = 'f-file-b';
       var nat = isNative();
       bt.appendChild(tombol(nat ? '📤 Simpan / Bagikan' : '⬇️ Unduh', '', function () { return buat(f).then(function (b) { return simpan(b, f.nama, false); }); }));
@@ -395,7 +425,7 @@
     bubble.appendChild(box);
   }
 
-  var API = { parse: parse, tambahKartu: tambahKartu, buat: buat, _buatDocx: buatDocx, _buatXlsx: buatXlsx, _bersihNama: bersihNama };
+  var API = { parse: parse, tambahKartu: tambahKartu, buat: buat, _buatDocx: buatDocx, _buatXlsx: buatXlsx, _bersihNama: bersihNama, _periksa: periksa };
   G.FahriFile = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();
