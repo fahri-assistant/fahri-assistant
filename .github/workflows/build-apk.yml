@@ -89,6 +89,7 @@ jobs:
           public class MainActivity extends BridgeActivity {
             @Override
             public void onCreate(Bundle savedInstanceState) {
+              registerPlugin(GallerySaverPlugin.class);
               super.onCreate(savedInstanceState);
               WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
               View root = findViewById(android.R.id.content);
@@ -124,8 +125,68 @@ jobs:
             }
           }
           JAVA
+          cat > "$(dirname "$MAIN")/GallerySaverPlugin.java" <<'JAVA2'
+          package app.fahri.assistant;
+          import android.content.ContentResolver;
+          import android.content.ContentValues;
+          import android.media.MediaScannerConnection;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.OutputStream;
+          @CapacitorPlugin(name = "GallerySaver")
+          public class GallerySaverPlugin extends Plugin {
+            @PluginMethod
+            public void saveImage(PluginCall call) {
+              String data = call.getString("data");
+              String name = call.getString("name", "fahri-" + System.currentTimeMillis() + ".png");
+              String mime = call.getString("mime", "image/png");
+              if (data == null || data.isEmpty()) { call.reject("kosong"); return; }
+              try {
+                byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+                if (Build.VERSION.SDK_INT >= 29) {
+                  ContentResolver cr = getContext().getContentResolver();
+                  ContentValues v = new ContentValues();
+                  v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                  v.put(MediaStore.Images.Media.MIME_TYPE, mime);
+                  v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Fahri Assistant");
+                  v.put(MediaStore.Images.Media.IS_PENDING, 1);
+                  Uri uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                  if (uri == null) { call.reject("gagal"); return; }
+                  OutputStream os = cr.openOutputStream(uri);
+                  if (os == null) { call.reject("gagal"); return; }
+                  try { os.write(bytes); } finally { os.close(); }
+                  ContentValues done = new ContentValues();
+                  done.put(MediaStore.Images.Media.IS_PENDING, 0);
+                  cr.update(uri, done, null, null);
+                } else {
+                  File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Fahri Assistant");
+                  if (!dir.exists() && !dir.mkdirs()) { call.reject("gagal"); return; }
+                  File f = new File(dir, name);
+                  FileOutputStream os = new FileOutputStream(f);
+                  try { os.write(bytes); } finally { os.close(); }
+                  MediaScannerConnection.scanFile(getContext(), new String[]{f.getAbsolutePath()}, new String[]{mime}, null);
+                }
+                JSObject r = new JSObject();
+                r.put("saved", true);
+                call.resolve(r);
+              } catch (Exception e) {
+                call.reject("gagal");
+              }
+            }
+          }
+          JAVA2
           MANIFEST=android/app/src/main/AndroidManifest.xml
-          for P in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM USE_EXACT_ALARM RECORD_AUDIO MODIFY_AUDIO_SETTINGS; do
+          for P in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM USE_EXACT_ALARM RECORD_AUDIO MODIFY_AUDIO_SETTINGS WRITE_EXTERNAL_STORAGE; do
             if ! grep -q "android.permission.$P" "$MANIFEST"; then
               sed -i "s|</manifest>|    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>|" "$MANIFEST"
             fi
