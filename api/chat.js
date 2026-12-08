@@ -149,6 +149,8 @@ const PROMPT_NIAT = [
   '- Kata seperti "perbaiki", "betulkan", atau "ubah" yang menyasar ISI foto (kode, error, soal, teks) berarti tanya_foto, bukan edit_foto. edit_foto hanya bila yang diubah adalah tampilan gambarnya.',
   '- Pesan pengguna bisa diawali [Membalas: "..."]: itu kutipan pesan lama yang sedang dibalas. Nilai maksud pesan di luar kutipan, dengan kutipan sebagai konteks.',
   '- Jika AI baru menanyakan gambar apa yang diinginkan dan pesan pengguna adalah jawaban atau deskripsinya: gambar.',
+  '- Keluhan atau laporan masalah atas hasil AI sebelumnya (tidak bisa dibuka, error, salah format, isinya salah, "kok begini", "masih sama", "bukan itu"): jika yang dikeluhkan berkas dan berkasnya ada: perbaiki_file; jika yang dikeluhkan kode atau program: kode; jika yang dikeluhkan gambar buatan AI dan pengguna ingin gambar baru: gambar; selain itu: chat.',
+  '- Pesan sangat singkat seperti "ulangi", "lebih pendek", "ganti jadi pdf", "tambahkan itu" merujuk ke hasil AI terakhir: pilih niat yang sama dengan hasil terakhir itu (berkas: buat_file atau perbaiki_file).',
   '- Jika tidak yakin: chat.',
   '',
   'Balas HANYA satu baris JSON tanpa teks lain: {"niat":"...","prompt":"...","kueri":"..."}',
@@ -163,9 +165,9 @@ async function tentukanNiat(req, res) {
   const b = req.body || {};
   const pesan = String(b.pesan || '').slice(0, 1200);
   if (!kunci || !pesan.trim()) return kosong();
-  const konteks = (Array.isArray(b.konteks) ? b.konteks : []).slice(-4)
+  const konteks = (Array.isArray(b.konteks) ? b.konteks : []).slice(-6)
     .filter(m => m && typeof m.content === 'string')
-    .map(m => (m.role === 'assistant' ? 'AI' : 'Pengguna') + ': ' + m.content.slice(0, 220)).join('\n');
+    .map(m => (m.role === 'assistant' ? 'AI' : 'Pengguna') + ': ' + m.content.slice(0, m.role === 'assistant' ? 500 : 300)).join('\n');
   const adaFoto = b.adaFoto === true, adaFile = b.adaFile === true;
   const info = [
     'Foto terlampir: ' + (adaFoto ? 'ya' : 'tidak'),
@@ -246,6 +248,125 @@ function konteksBerkas(dok, daftar) {
   return out.join('\n');
 }
 
+// ===== DATA LOKASI NYATA: cuaca dan jadwal sholat dari koordinat pengguna =====
+const RE_CUACA_TANYA = /\b(cuaca\w*|hujan\w*|gerimis\w*|mendung\w*|berawan|cerah|payung\w*|prakiraan|ramalan cuaca|suhu (?:udara|hari ini|sekarang|di luar))\b/i;
+const RE_SHOLAT_NAMA = /\b(sholat|salat|shalat|solat|adzan|azan|imsak|subuh|shubuh|dzuhur|zuhur|dhuhur|ashar|asar|maghrib|magrib|isya|isha)\b/i;
+const RE_SHOLAT_WAKTU = /\b(jam|pukul|jadwal|waktu|kapan|sekarang|hari ini|besok|berapa|tinggal|sebentar lagi)\b/i;
+const RE_SEBUT_KOTA = /\b(?:di|untuk|ke|kota|kabupaten)\s+[A-Z][a-zA-Z]{2,}/;
+function lokasiPengguna(l) {
+  if (!l || typeof l !== 'object') return null;
+  const lat = Number(l.lat), lon = Number(l.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const nama = String(l.nama || '').replace(/[\u0000-\u001f<>"{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'lokasi pengguna';
+  return { lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4, nama };
+}
+async function ambilJson(url, ms) {
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
+  try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) return null; return await r.json(); } catch { return null; } finally { clearTimeout(t); }
+}
+function sandiCuaca(k) {
+  if (k === 0) return 'cerah';
+  if (k === 1) return 'cerah berawan';
+  if (k === 2) return 'berawan sebagian';
+  if (k === 3) return 'mendung';
+  if (k === 45 || k === 48) return 'berkabut';
+  if (k >= 51 && k <= 57) return 'gerimis';
+  if (k === 61 || k === 80) return 'hujan ringan';
+  if (k === 63 || k === 81) return 'hujan sedang';
+  if (k === 65 || k === 82) return 'hujan lebat';
+  if (k === 66 || k === 67) return 'hujan beku';
+  if (k >= 71 && k <= 77) return 'salju';
+  if (k === 85 || k === 86) return 'hujan salju';
+  if (k === 95) return 'badai petir';
+  if (k === 96 || k === 99) return 'badai petir disertai hujan es';
+  return 'tidak diketahui';
+}
+function ringkasCuaca(d) {
+  if (!d || !d.current || typeof d.current.temperature_2m !== 'number') return '';
+  const k = d.current;
+  const baris = ['Cuaca sekarang: ' + sandiCuaca(k.weather_code) + ', suhu ' + Math.round(k.temperature_2m) + '°C'
+    + (typeof k.apparent_temperature === 'number' ? ' (terasa ' + Math.round(k.apparent_temperature) + '°C)' : '')
+    + (typeof k.relative_humidity_2m === 'number' ? ', kelembapan ' + Math.round(k.relative_humidity_2m) + '%' : '')
+    + (typeof k.wind_speed_10m === 'number' ? ', angin ' + Math.round(k.wind_speed_10m) + ' km/jam' : '') + '.'];
+  const h = d.daily;
+  if (h && Array.isArray(h.time)) {
+    const label = ['Hari ini', 'Besok', 'Lusa'];
+    h.time.slice(0, 3).forEach((tgl, i) => {
+      if (typeof h.temperature_2m_max[i] !== 'number' || typeof h.temperature_2m_min[i] !== 'number') return;
+      baris.push(label[i] + ' (' + tgl + '): ' + sandiCuaca(h.weather_code[i]) + ', ' + Math.round(h.temperature_2m_min[i]) + ' sampai ' + Math.round(h.temperature_2m_max[i]) + '°C'
+        + (typeof h.precipitation_probability_max[i] === 'number' ? ', peluang hujan ' + Math.round(h.precipitation_probability_max[i]) + '%' : '') + '.');
+    });
+  }
+  return baris.join('\n');
+}
+async function dataCuaca(lok) {
+  return ringkasCuaca(await ambilJson('https://api.open-meteo.com/v1/forecast?latitude=' + lok.lat + '&longitude=' + lok.lon
+    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m'
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=3&timezone=auto', 4500));
+}
+function ringkasSholat(d, indo) {
+  const t = d && d.data && d.data.timings; if (!t || !t.Fajr) return '';
+  const w = (x) => String(x || '').slice(0, 5);
+  return 'Jadwal sholat hari ini (waktu setempat' + (indo ? ', metode Kemenag RI' : '') + '): Subuh ' + w(t.Fajr) + ', Terbit ' + w(t.Sunrise) + ', Dzuhur ' + w(t.Dhuhr)
+    + ', Ashar ' + w(t.Asr) + ', Maghrib ' + w(t.Maghrib) + ', Isya ' + w(t.Isha) + '.';
+}
+async function dataSholat(lok, tz) {
+  const [dd, mm, yy] = new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date()).split('/');
+  const indo = lok.lat > -11.5 && lok.lat < 6.5 && lok.lon > 94.5 && lok.lon < 141.5;
+  return ringkasSholat(await ambilJson('https://api.aladhan.com/v1/timings/' + dd + '-' + mm + '-' + yy + '?latitude=' + lok.lat + '&longitude=' + lok.lon + (indo ? '&method=20' : ''), 4500), indo);
+}
+
+// ===== FORMAT BERKAS: baca format yang diminta, beri petunjuk tegas, dan rapikan ekstensi =====
+const FORMAT_KATA = [
+  ['pdf', /\bpdf\b/g],
+  ['xlsx', /\b(excel|xlsx|xls|spreadsheet|lembar kerja|google sheets?)\b/g],
+  ['docx', /\b(word|docx?|ms word|microsoft word)\b/g],
+  ['csv', /\bcsv\b/g],
+  ['pptx', /\b(power ?point|pptx?|slides?|presentasi)\b/g],
+  ['md', /\bmarkdown\b/g],
+  ['txt', /\b(txt|teks polos|plain text)\b/g]
+];
+function formatDiminta(teks) {
+  const t = String(teks || '').toLowerCase();
+  let terbaik = '', posisi = -1;
+  for (const [fmt, re] of FORMAT_KATA) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(t))) {
+      const sebelum = t.slice(Math.max(0, m.index - 16), m.index);
+      if (/(bukan|jangan|tanpa|tidak mau|nggak mau|ga mau|gak mau)\s+(format\s+|file\s+|berkas\s+)?$/.test(sebelum)) continue;
+      if (m.index > posisi) { posisi = m.index; terbaik = fmt; }
+    }
+  }
+  return terbaik;
+}
+const PETUNJUK_FORMAT = {
+  docx: 'FORMAT BERKAS YANG DIMINTA: Word. Berkas utama WAJIB berekstensi .docx dan isinya memakai Markdown (# judul, ## subjudul, - poin, 1. nomor, **tebal**, tabel | a | b |). Jangan mengganti format tanpa diminta.',
+  pdf: 'FORMAT BERKAS YANG DIMINTA: PDF. Berkas utama WAJIB berekstensi .pdf dan isinya memakai Markdown seperti dokumen biasa. Jangan mengganti format tanpa diminta.',
+  xlsx: 'FORMAT BERKAS YANG DIMINTA: Excel. Berkas utama WAJIB berekstensi .xlsx. Isi HANYA tabel: baris pertama judul kolom, satu nilai per sel, angka ditulis polos tanpa simbol mata uang atau pemisah ribuan agar terbaca sebagai angka, rumus boleh diawali tanda =. Jangan menaruh paragraf penjelasan di dalam blok berkas.',
+  csv: 'FORMAT BERKAS YANG DIMINTA: CSV. Berkas utama WAJIB berekstensi .csv. Isi HANYA data tabel dipisah koma, baris pertama judul kolom, tanpa penjelasan di dalam blok.',
+  txt: 'FORMAT BERKAS YANG DIMINTA: teks polos. Berkas utama WAJIB berekstensi .txt dan isinya teks biasa tanpa tanda Markdown.',
+  md: 'FORMAT BERKAS YANG DIMINTA: Markdown. Berkas utama WAJIB berekstensi .md.',
+  pptx: 'PENGGUNA MEMINTA POWERPOINT (.pptx) yang belum bisa dibuat aplikasi ini. Katakan dalam SATU kalimat bahwa PowerPoint belum tersedia, lalu langsung buat gantinya satu berkas .docx berisi satu bagian per slide (## Slide 1: judul, lalu poin ringkas) tanpa bertanya lagi.'
+};
+function rapikanBerkas(teks, fmt) {
+  const re = /\[\[FILE:\s*([^\]\n]+?)\s*\]\]/g;
+  const jumlah = (String(teks).match(re) || []).length;
+  if (!jumlah) return teks;
+  const target = fmt === 'pptx' ? 'docx' : fmt;
+  const bisaDiganti = new Set(['docx', 'xlsx', 'pdf', 'csv', 'txt', 'md']);
+  return String(teks).replace(re, (_, nama) => {
+    const mm = /^(.*?)(?:\.([A-Za-z0-9]{1,5}))?$/.exec(String(nama).trim());
+    const dasar = (mm && mm[1]) || 'dokumen';
+    let ext = ((mm && mm[2]) || '').toLowerCase();
+    if (['pptx', 'ppt', 'odp', 'pages', 'key', 'rtf', 'odt', 'doc'].includes(ext)) ext = 'docx';
+    else if (['ods', 'numbers', 'xls'].includes(ext)) ext = 'xlsx';
+    else if (ext === 'markdown') ext = 'md';
+    if (target && bisaDiganti.has(target) && jumlah === 1 && (!ext || bisaDiganti.has(ext)) && ext !== target) ext = target;
+    return '[[FILE: ' + dasar + (ext ? '.' + ext : '') + ']]';
+  });
+}
+
 export default async function handler(req, res) {
   const T0 = Date.now();
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -259,6 +380,23 @@ export default async function handler(req, res) {
   if (terlaluBanyak(req, 'chat', 40, 10 * 60 * 1000)) { res.setHeader('Retry-After', '120'); return res.status(429).json({ reply: 'Terlalu banyak permintaan. Mohon tunggu beberapa menit, lalu coba kembali.' }); }
   const kuotaChat = await cekKuota(req, 'chat');
   if (!kuotaChat.ok) return res.status(429).json({ reply: kuotaChat.pesan });
+  const modeAktif = !!(req.body && req.body.aktivitas === true);
+  let _percobaan = 0, _aktAkhir = '';
+  function kepalaSSE() { if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' }); }
+  // Kabar aktivitas NYATA: hanya dikirim saat tahap itu benar-benar berjalan.
+  function aktivitas(teks) {
+    if (!modeAktif || res.writableEnded) return;
+    const t = String(teks).replace(/\s+/g, ' ').slice(0, 120);
+    if (t === _aktAkhir) return;
+    _aktAkhir = t;
+    try { kepalaSSE(); res.write(`data: ${JSON.stringify({ aktivitas: t })}\n\n`); } catch {}
+  }
+  // Balasan akhir: JSON biasa, atau satu kejadian "final" bila klien meminta kabar aktivitas.
+  function kirimBalasan(obj) {
+    if (!modeAktif) return res.status(200).json(obj);
+    try { kepalaSSE(); res.write(`data: ${JSON.stringify({ final: obj })}\n\n`); } catch {}
+    return res.end();
+  }
   try {
     const body = req.body || {};
     let msgs = body.messages || [];
@@ -273,7 +411,7 @@ export default async function handler(req, res) {
     const niat = ['chat', 'kode', 'cari_web', 'buat_file', 'perbaiki_file', 'tanya_foto'].includes(body.niat) ? body.niat : '';
     const modeCariUI = body.modeCari === 'mati';
     const paksaCari = body.forceSearch === true;
-    if (!lastText) return res.status(200).json({ reply: 'Halo! Mau tanya apa?' });
+    if (!lastText) return kirimBalasan({ reply: 'Halo! Mau tanya apa?' });
 
     const systemPrompt = `Kamu adalah Fahri Assistant, AI Assistant yang dikembangkan oleh Fahri Al.
 
@@ -302,6 +440,13 @@ GAYA BAHASA:
 - Langsung jawab ke inti. DILARANG membuka jawaban dengan "Wah", "Oh begitu", "Halo, silakan", atau "Tentu saja, berikut adalah". Pembuka yang boleh: "Baik", "Siap", "Boleh", atau langsung ke jawaban.
 - Hindari kalimat pembuka yang kaku seperti "Saya dengan senang hati akan membantu Anda" atau "Sebagai model bahasa AI...". Jangan bertele-tele. Sesuaikan kedalaman jawaban dengan pertanyaannya: ringkas untuk hal sederhana, runtut dan menyeluruh untuk hal yang kompleks.
 - Jika pengguna sangat formal atau lebih tua, naikkan tingkat kesopanan ("Mohon maaf", "Terima kasih", "Silakan").
+
+MEMAHAMI MAKSUD DAN KELUHAN (utama):
+- Pengguna tidak wajib menjelaskan panjang. Anggap pesan singkat, tidak lengkap, bergaya gaul, atau salah ketik sebagai permintaan yang jelas. Ambil tafsiran paling mungkin dari riwayat percakapan, berkas, dan jawabanmu sebelumnya, kerjakan dulu, lalu sebut asumsimu dalam satu kalimat.
+- Kata rujukan seperti "yang tadi", "itu", "lanjutkan", "lebih singkat", "ganti jadi ...", "tambahkan ..." merujuk ke jawaban atau berkas terakhirmu. Terapkan perubahannya pada hal itu, jangan memulai dari nol.
+- Keluhan seperti "tidak bisa", "error", "salah", "kok begini", "tidak jalan", "masih sama", "bukan itu", "formatnya salah" adalah laporan masalah atas jawaban atau berkas terakhirmu. Langsung cari kemungkinan penyebabnya dari konteks, perbaiki, lalu berikan hasil yang sudah diperbaiki. Jangan mulai dengan permintaan maaf panjang atau pertanyaan balik, dan jangan mengulang jawaban yang sama persis; bila pengguna bilang masih sama, ganti pendekatannya.
+- Bila benar-benar tidak bisa disimpulkan, ajukan SATU pertanyaan yang spesifik (bukan daftar pertanyaan), dan tetap beri langkah terbaik yang bisa dikerjakan sekarang.
+- Bila ada beberapa tafsiran, pilih yang paling umum dan tawarkan alternatifnya dalam satu baris.
 
 STANDAR KUALITAS JAWABAN:
 - Pahami maksud sebenarnya di balik pertanyaan, bukan hanya kata-katanya, lalu jawab kebutuhan itu.
@@ -345,7 +490,13 @@ isi file
 - Aplikasi atau halaman web: taruh HTML, CSS, dan JavaScript dalam SATU berkas html mandiri (kecuali pengguna minta dipisah) agar bisa langsung dibuka.
 - Jika pengguna meminta beberapa berkas, kirim beberapa blok [[FILE]] berurutan.
 - Jika berkas dengan nama itu sudah ada di BERKAS DALAM PERCAKAPAN INI, pakai nama yang SAMA persis dan lanjutkan dari isinya; jangan membuat versi baru dari nol.
-- Untuk data pribadi yang belum diketahui, pakai placeholder seperti [Nama Anda], jangan mengarang.
+KEJUJURAN ISI BERKAS (wajib):
+- Jangan mengarang data. Nama orang, NIK, nomor telepon, alamat, nomor rekening, tanggal, angka keuangan, statistik, kutipan, nomor peraturan, dan referensi hanya boleh ditulis bila diberikan pengguna, ada di berkas, atau ada di hasil pencarian web.
+- Data yang dibutuhkan tetapi belum diketahui ditulis sebagai penanda jelas dalam kurung siku, misalnya [Nama Lengkap], [Alamat], [Tanggal], [Jumlah]. Jangan diisi dengan contoh karangan. Pakai data pengguna yang sudah muncul di percakapan.
+- Contoh atau angka ilustrasi harus diberi label (contoh). Daftar pustaka hanya berisi sumber yang kamu yakini nyata; bila tidak yakin, jangan membuat referensi dan katakan referensi perlu ditambahkan pengguna.
+- Fakta yang bisa berubah hanya ditulis bila ada di hasil pencarian atau pernah disebut pengguna; selain itu beri penanda [perlu diverifikasi].
+- Jangan menahan pengguna dengan banyak pertanyaan: buat berkas selengkap mungkin dengan penanda, lalu satu kalimat di luar blok menyebut bagian yang perlu diisi.
+- Sebelum mengirim, pastikan ekstensi berkas sesuai format yang diminta dan isinya sesuai ekstensinya (docx dan pdf berisi Markdown, xlsx dan csv berisi tabel, json berisi JSON valid).
 - Jika pengguna hanya bertanya atau meminta penjelasan biasa, jawab seperti biasa tanpa blok file.
 - Kamu belum dapat membuat file audio, video, atau PowerPoint (pptx). Jelaskan dengan sopan dan tawarkan alternatif (misalnya outline slide dalam docx atau pdf).
 - Untuk membuat gambar, arahkan pengguna menekan tombol Buat Gambar di aplikasi (jangan mencoba menggambar dengan teks).`;
@@ -364,7 +515,7 @@ isi file
         if (m.role === 'assistant' && RE_BALASAN_NGAWUR.test(m.content)) return false;
         return true;
       })
-      .slice(-4);
+      .slice(-6);
 
     // ===== FILE LAMPIRAN PENGGUNA (teks hasil baca di aplikasi) =====
     const dok = typeof body.dokumen === 'string' ? body.dokumen.slice(0, 52000) : '';
@@ -394,23 +545,58 @@ isi file
       }
     }
 
+    if (dok) aktivitas('Membaca berkas: ' + namaDok);
+    else if (daftarBerkas.length) aktivitas('Membaca ' + daftarBerkas.length + ' berkas proyek');
+    const _tq = String(teksTanya);
+    const tanyaCuaca = RE_CUACA_TANYA.test(_tq);
+    const tanyaSholat = RE_SHOLAT_NAMA.test(_tq) && RE_SHOLAT_WAKTU.test(_tq);
+    const lokPengguna = lokasiPengguna(body.lokasi);
+    const pakaiDataLokasi = (tanyaCuaca || tanyaSholat) && !modeFile && !body.image && !RE_SEBUT_KOTA.test(_tq) && !!lokPengguna;
     let hasilCari = [];
     const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
-    if (firecrawlKey && !modeCariUI && (paksaCari || (!hanyaTanyaWaktu(teksTanya) && (niat === 'cari_web' || ((!niat || niat === 'chat') && perluCari(teksTanya)))))) {
+    if (firecrawlKey && !modeCariUI && !pakaiDataLokasi && (paksaCari || (!hanyaTanyaWaktu(teksTanya) && (niat === 'cari_web' || ((!niat || niat === 'chat') && perluCari(teksTanya)))))) {
       const mKutip = /^\s*\[Membalas: "([\s\S]*?)"\]\n/.exec(String(lastText));
       const kueriCadangan = (mKutip && teksTanya.trim().length < 60) ? (mKutip[1].replace(/\s+/g, ' ').slice(0, 120) + ' ' + teksTanya.trim()) : teksTanya;
+      aktivitas('Mencari di web: ' + String(kueriAI || kueriCadangan).replace(/\s+/g, ' ').slice(0, 70));
       hasilCari = await cariWeb(kueriAI || kueriCadangan, firecrawlKey);
+      aktivitas(hasilCari.length ? 'Membaca ' + hasilCari.length + ' hasil pencarian' : 'Pencarian web tidak menemukan hasil yang relevan');
       if (hasilCari.length) cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: konteksCari(hasilCari, tanggalSingkat(body.tz)) });
       else cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: 'PENCARIAN WEB sudah dilakukan tetapi tidak menemukan hasil yang relevan. Jangan menjawab fakta terkini (skor, pencetak gol, klub pemain, jabatan, harga) dari ingatan: katakan belum menemukan datanya dan sarankan pengguna menyebut detail seperti nama tim, tanggal, atau kompetisi.' });
     }
     const SUMBER = daftarSumber(hasilCari);
+    // ===== DATA LOKASI NYATA (cuaca dan jadwal sholat) =====
+    if ((tanyaCuaca || tanyaSholat) && !modeFile && !body.image && !RE_SEBUT_KOTA.test(_tq)) {
+      if (!lokPengguna) {
+        cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: 'Lokasi pengguna TIDAK tersedia (izin lokasi belum diberikan atau belum terbaca). Untuk pertanyaan cuaca atau jadwal sholat, jangan menebak kota. Minta pengguna mengaktifkan izin lokasi di aplikasi atau menyebut nama kotanya, dalam satu kalimat singkat.' });
+      } else {
+        const bagian = [];
+        if (tanyaCuaca) { aktivitas('Mengambil data cuaca untuk ' + lokPengguna.nama); const t = await dataCuaca(lokPengguna); if (t) bagian.push(t); }
+        if (tanyaSholat) { aktivitas('Mengambil jadwal sholat untuk ' + lokPengguna.nama); const t = await dataSholat(lokPengguna, pilihTz(body.tz)); if (t) bagian.push(t); }
+        if (bagian.length) {
+          cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: [
+            'DATA LOKASI PENGGUNA (diambil langsung dari layanan cuaca dan jadwal sholat saat ini).',
+            'Lokasi pengguna: ' + lokPengguna.nama + '.',
+            ...bagian,
+            'Pakai data ini untuk pertanyaan cuaca atau waktu sholat di lokasi pengguna, termasuk bila pengguna tidak menyebut kota. Sebut nama lokasinya dan jangan menambah angka yang tidak ada di data. Jika pengguna sebenarnya menanyakan kota lain, abaikan data ini.'
+          ].join('\n') });
+        } else {
+          cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: 'Data cuaca atau jadwal sholat untuk lokasi pengguna gagal diambil saat ini. Jangan mengarang angka; katakan datanya belum bisa diambil dan sarankan mencoba lagi sebentar lagi.' });
+        }
+      }
+    }
+    const formatMinta = modeFile ? formatDiminta(String(teksTanya)) : '';
+    if (modeFile) {
+      aktivitas('Menyusun berkas');
+      if (formatMinta && PETUNJUK_FORMAT[formatMinta]) cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: PETUNJUK_FORMAT[formatMinta] });
+    }
 
     // ===== TANYA LEWAT FOTO =====
     const gambarUser = typeof body.image === 'string' ? body.image : '';
     if (gambarUser) {
+      aktivitas('Membaca gambar');
       const valid = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(gambarUser) && gambarUser.length < 4 * 1024 * 1024;
       if (!valid) {
-        return res.status(200).json({ reply: 'Maaf, fotonya belum bisa saya baca. Coba kirim ulang ya (format JPG, PNG, atau WEBP, ukurannya jangan terlalu besar).' });
+        return kirimBalasan({ reply: 'Maaf, fotonya belum bisa saya baca. Coba kirim ulang ya (format JPG, PNG, atau WEBP, ukurannya jangan terlalu besar).' });
       }
       const sysTxt = cleanMsgs.filter(m => m.role === 'system').map(m => m.content).join('\n') + '\n\n' + ATURAN_FOTO;
       const percakapan = cleanMsgs.filter(m => m.role !== 'system');
@@ -439,7 +625,7 @@ isi file
           if (r.ok) {
             const j = await r.json();
             const txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-            if (txt) return res.status(200).json({ reply: String(txt) });
+            if (txt) return kirimBalasan({ reply: String(txt) });
             visionErr = 'balasan kosong'; void 0;
             break;
           }
@@ -484,7 +670,7 @@ isi file
             const j = await r.json();
             const txt = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content)
               || (j && j.result && (j.result.response || (j.result.choices && j.result.choices[0] && j.result.choices[0].message && j.result.choices[0].message.content)));
-            if (txt) return res.status(200).json({ reply: String(txt) });
+            if (txt) return kirimBalasan({ reply: String(txt) });
             void 0;
           } catch (e) {
             void 0;
@@ -493,7 +679,7 @@ isi file
         }
       }
       void 0;
-      return res.status(200).json({ reply: 'Maaf, fotonya belum bisa saya baca saat ini. Coba kirim ulang sebentar lagi ya.' });
+      return kirimBalasan({ reply: 'Maaf, fotonya belum bisa saya baca saat ini. Coba kirim ulang sebentar lagi ya.' });
     }
 
     const isStream = body.stream === true || req.headers.accept?.includes('text/event-stream');
@@ -501,6 +687,7 @@ isi file
     async function tryOpenAI(url, key, model, timeoutMs, extraHeaders = {}) {
       const sisaWaktu = T0 + 55000 - Date.now();
       if (sisaWaktu < 4000) return { ok: false };
+      aktivitas(_percobaan++ === 0 ? 'Menyusun jawaban' : 'Mencoba jalur cadangan');
       const tmo = Math.min(modeFile ? timeoutMs * 2.5 : timeoutMs, sisaWaktu);
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), tmo);
@@ -508,7 +695,7 @@ isi file
         const r = await fetch(url, {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`, ...extraHeaders },
-          body: JSON.stringify({ model, messages: cleanMsgs, temperature: hasilCari.length ? 0.2 : (modeFile ? 0.3 : 0.5), max_tokens: modeFile ? (dok ? 6000 : 4000) : 1600, stream: isStream })
+          body: JSON.stringify({ model, messages: cleanMsgs, temperature: hasilCari.length ? 0.2 : (modeFile ? 0.2 : 0.4), max_tokens: modeFile ? (dok ? 6000 : 4000) : 1600, stream: isStream })
         });
         clearTimeout(timer);
         if (!r.ok) return { ok: false };
@@ -560,13 +747,14 @@ isi file
         text = text.replace(/\[\[FILE:\s*nama[-_ ]?(?:berkas|file)[^\]]*\]\][\s\S]*?(?:\[\[\/FILE\]\]|$)/gi, '').replace(/\[Berkas dibuat:[^\]]*\]/g, '').replace(/\n{3,}/g, '\n\n').trim();
         if (text) text = text.charAt(0).toUpperCase() + text.slice(1);
       }
+      if (typeof text === 'string' && text.includes('[[FILE:')) text = rapikanBerkas(text, formatMinta);
       if (isStream) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
         res.write(`data: ${JSON.stringify({ chunk: text })}\n\n`);
         res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
         return res.end();
       }
-      return res.status(200).json({ reply: text, sumber: text.includes('[[FILE:') ? [] : SUMBER });
+      return kirimBalasan({ reply: text, sumber: text.includes('[[FILE:') ? [] : SUMBER });
     }
 
     // ===== MODE CODING - TANPA KATA KUNCI =====
@@ -583,6 +771,17 @@ isi file
     const modeCoding = modeCodingManual || !!dok || (niat ? niat === 'kode' : looksLikeCode);
 
     if (modeCoding) {
+      cleanMsgs.splice(1, 0, { role: 'system', content: [
+        'MODE CODING (aktif). Bertindaklah sebagai software engineer senior yang teliti.',
+        '- Pahami tujuan serta lingkungan (bahasa, framework, versi) dari konteks. Bila informasi penting hilang dan tidak aman diasumsikan, tanyakan satu hal paling penting; selain itu pakai asumsi paling umum dan sebutkan asumsinya.',
+        '- Berikan kode yang lengkap, benar, dan langsung bisa dijalankan. Jangan memakai placeholder seperti "sisanya sama" kecuali pengguna hanya meminta potongan. Untuk perubahan kecil pada kode yang ada, tunjukkan bagian yang berubah beserta konteks secukupnya.',
+        '- Selalu beri penanda bahasa pada blok kode (misalnya ```js atau ```python). Satu blok per berkas, dan sebutkan nama berkasnya di kalimat sebelum blok.',
+        '- Untuk debugging: jelaskan penyebab utama singkat, lalu perbaikannya, lalu cara memastikan masalahnya sudah beres.',
+        '- Perhatikan penanganan error, kasus tepi, dan keamanan (validasi input, jangan menaruh kunci rahasia di dalam kode). Jangan mengarang fungsi, API, atau opsi pustaka; bila tidak yakin, katakan terus terang.',
+        '- Setelah kode, beri penjelasan ringkas 2-6 kalimat atau poin tentang bagian yang penting, tanpa mengulang isi kode baris demi baris.',
+        '- Untuk tugas besar, mulai dengan struktur proyek singkat lalu kode per berkas. Pakai nama yang jelas dan komentar seperlunya dalam bahasa Indonesia.',
+        '- Bila pengguna meminta berkas, tetap ikuti format berkas yang sudah ditentukan pada instruksi lain.'
+      ].join('\n') });
       // KHUSUS GRATIS. Urutan: GLM-5.2 gratis di OpenRouter (terkuat, tapi dibatasi laju) > GLM-4.7-Flash (gratis di Z.ai)
       // > Groq gpt-oss (cepat) > router gratis OpenRouter. Kalau semuanya gagal, lanjut ke antrean umum di bawah.
       // Dipanggil tanpa stream agar teks "thinking" bisa dibuang sebelum dikirim ke pengguna.
@@ -590,6 +789,7 @@ isi file
       const cobaCoding = async (url, key, model, timeoutMs) => {
         const sisa = T0 + 55000 - Date.now();
         if (sisa < 4000) return { ok: false };
+        aktivitas(_percobaan++ === 0 ? 'Menulis kode' : 'Mencoba jalur cadangan');
         const c = new AbortController();
         const t = setTimeout(() => c.abort(), Math.min(timeoutMs, sisa));
         try {
@@ -740,6 +940,6 @@ isi file
     } catch {}
     return await sendText('Maaf, semua layanan AI sedang sibuk. Coba kirim lagi pertanyaan yang sama sebentar lagi ya.');
   } catch (e) {
-    return res.status(200).json({ reply: 'Maaf, server sedang sibuk. Coba lagi sebentar ya.' });
+    return kirimBalasan({ reply: 'Maaf, server sedang sibuk. Coba lagi sebentar ya.' });
   }
 }
