@@ -26,12 +26,17 @@ const PROMPT = [
   '- "format": hanya untuk file_buat; salah satu dari docx, pdf, xlsx, csv, txt, md, html, json, kode. Dokumen teks biasa = docx, data bertabel = xlsx, kode = kode. Bila pengguna menyebut format, ikuti. Selain file_buat isi "".',
   '- "prompt_gambar": hanya untuk gambar; deskripsi gambar dalam bahasa Inggris yang jelas dan kaya detail (subjek, suasana, gaya, pencahayaan). Jangan menyuruh ada tulisan di gambar kecuali diminta. Selain gambar isi "".',
   '- "prompt_edit": hanya untuk edit_foto; instruksi edit singkat dan tegas dalam bahasa Inggris. Selain edit_foto isi "".',
+  '- "kueri": hanya bila cari=true; kueri pencarian web singkat dan spesifik (maksimal 12 kata) dalam bahasa yang paling cocok. Ubah penanda waktu relatif (kemarin, semalam, minggu ini) menjadi tanggal nyata berdasarkan "Tanggal hari ini", dan ganti kata ganti (dia, klubnya) dengan nama sebenarnya dari riwayat. Selain itu isi "".',
+  '- "baru": true HANYA bila pesan terakhir adalah permintaan atau proyek BARU yang berdiri sendiri dan konsepnya berbeda dari berkas atau topik sebelumnya. false bila pengguna melanjutkan, mengubah, memperbaiki, atau merujuk hasil sebelumnya, atau topiknya sama.',
+  '- Semua field wajib ada: aksi, cari, coding, format, prompt_gambar, prompt_edit, kueri, baru.',
   '',
   'PEDOMAN:',
   '1. Putuskan dari MAKSUD dan makna kalimat, bukan dari kemunculan kata tertentu. Kata "gambar" atau "file" belum tentu berarti pengguna menginginkannya (misalnya "gambaran umum", "file ini isinya apa?").',
   '2. Perhatikan riwayat: "lanjutkan", "yang tadi", "jadikan itu file", "ubah jadi lebih singkat" merujuk ke percakapan sebelumnya.',
   '3. Bila ragu, pilih "chat". Jangan membuat gambar atau file kecuali maksudnya cukup jelas.',
   '4. Bila tidak ada foto terlampir, jangan pilih edit_foto. Bila tidak ada dokumen terlampir, jangan pilih file_perbaiki atau file_tanya.',
+  '5. Bila AI baru menanyakan gambar apa yang diinginkan dan pesan pengguna adalah jawabannya: aksi "gambar".',
+  '6. Keluhan atas hasil AI sebelumnya: berkas yang ada -> file_perbaiki; kode atau program -> chat dengan cari=false dan coding=true; gambar buatan AI -> gambar bila diminta ulang; selain itu chat.',
   '',
   'CONTOH (pesan -> JSON):',
   '"gimana cara bikin nasi goreng yang enak?" -> {"aksi":"chat","cari":false,"coding":false,"format":"","prompt_gambar":"","prompt_edit":""}',
@@ -51,6 +56,10 @@ const PROMPT = [
   '"makasih ya!" -> {"aksi":"chat","cari":false,"coding":false,"format":"","prompt_gambar":"","prompt_edit":""}'
 ].join('\n');
 
+function tanggalIndo(tz) {
+  try { return new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: String(tz || 'Asia/Jakarta') }); } catch (e) { return new Date().toISOString().slice(0, 10); }
+}
+
 function ringkas(t, n) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim().slice(0, n); }
 
 // Memastikan hasil penentu masuk akal dan aman. Kalau tidak masuk akal, turunkan ke "chat".
@@ -68,7 +77,8 @@ export function bersihkanMaksud(m, konteks) {
   if (promptGambar.length < 3) promptGambar = '';
   if (promptEdit.length < 3) promptEdit = '';
   const cari = (aksi === 'gambar' || aksi === 'edit_foto') ? false : m.cari === true;
-  return { aksi, cari, coding: m.coding === true, format, prompt_gambar: promptGambar, prompt_edit: promptEdit };
+  const kueri = cari ? ringkas(m.kueri, 200) : '';
+  return { aksi, cari, coding: m.coding === true, format, prompt_gambar: promptGambar, prompt_edit: promptEdit, kueri, baru: m.baru === true };
 }
 
 function ambilJSON(teks) {
@@ -94,7 +104,7 @@ async function tanya(url, key, model, pesanUser, tmo, json) {
 
 export async function tentukanMaksud(input) {
   const x = input || {};
-  const konteks = { adaFoto: x.adaFoto === true, adaDokumen: !!(x.dokumen && x.dokumen.nama) };
+  const konteks = { adaFoto: x.adaFoto === true, adaDokumen: !!(x.dokumen && x.dokumen.nama), menungguGambar: x.menungguGambar === true };
   const riwayat = (Array.isArray(x.riwayat) ? x.riwayat : []).slice(-3)
     .map(h => (h && h.r === 'assistant' ? 'Asisten: ' : 'Pengguna: ') + ringkas(h && h.t, 220)).join('\n');
   const pesan = [
@@ -102,6 +112,8 @@ export async function tentukanMaksud(input) {
     '- Foto terlampir: ' + (konteks.adaFoto ? 'ya' : 'tidak'),
     '- Dokumen terlampir: ' + (konteks.adaDokumen ? 'ya (nama: ' + ringkas(x.dokumen.nama, 80) + ', jenis: ' + ringkas(x.dokumen.jenis || 'berkas', 20) + ')' : 'tidak'),
     '- Halaman coding aktif: ' + (x.coding === true ? 'ya' : 'tidak'),
+    '- AI baru saja menanyakan gambar apa yang diinginkan: ' + (konteks.menungguGambar ? 'ya' : 'tidak'),
+    'Tanggal hari ini: ' + tanggalIndo(x.tz),
     riwayat ? 'Riwayat singkat:\n' + riwayat : 'Riwayat singkat: (kosong)',
     'Pesan terakhir pengguna:',
     '"""' + ringkas(x.pesan, 700) + '"""'

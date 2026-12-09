@@ -1,4 +1,7 @@
 import { cekKuota } from './kuota.js';
+import { tentukanMaksud } from './maksud.js';
+import { cariTerkini as cariTerkiniWeb } from './_web.js';
+import agentHandler, { terlihatTeknis, verifikasiTeknis, catatanVerifikasiFile } from './index.js';
 // Pembatas pemakaian sederhana per alamat IP (tersimpan di memori fungsi; cukup untuk menahan penyalahgunaan ringan)
 const _hits = globalThis.__rl || (globalThis.__rl = new Map());
 function terlaluBanyak(req, nama, maks, jendelaMs) {
@@ -159,6 +162,30 @@ const PROMPT_NIAT = [
   '"baru" bernilai true HANYA bila pesan terakhir adalah permintaan atau proyek BARU yang berdiri sendiri dan konsepnya berbeda dari berkas atau topik di percakapan sebelumnya (contoh: sebelumnya shader game, sekarang aplikasi editor), walaupun jenis berkasnya sama. "baru" bernilai false bila pengguna melanjutkan, mengubah, memperbaiki, menambah, atau merujuk hasil sebelumnya (tadi, itu, tersebut, nama berkas, keluhan atas hasil sebelumnya), atau bila topiknya sama.'
 ].join('\n');
 
+// Penentu maksud utama ada di maksud.js. Hasilnya diterjemahkan ke nama niat yang dipakai aplikasi.
+function niatDariMaksud(m, b, pesan) {
+  const adaFoto = b.adaFoto === true;
+  let niat;
+  switch (m.aksi) {
+    case 'gambar': niat = 'gambar'; break;
+    case 'edit_foto': niat = 'edit_foto'; break;
+    case 'file_buat': niat = 'buat_file'; break;
+    case 'file_perbaiki': niat = 'perbaiki_file'; break;
+    case 'file_tanya': niat = m.coding ? 'kode' : 'chat'; break;
+    default:
+      if (m.cari) niat = 'cari_web';
+      else if (m.coding) niat = 'kode';
+      else if (adaFoto) niat = 'tanya_foto';
+      else niat = 'chat';
+  }
+  return {
+    niat,
+    baru: m.baru === true,
+    prompt: niat === 'gambar' ? String(m.prompt_gambar || '').slice(0, 800) : '',
+    kueri: niat === 'cari_web' ? (String(m.kueri || '').replace(/[\r\n]+/g, ' ').trim() || pesan.slice(0, 200)) : ''
+  };
+}
+
 async function tentukanNiat(req, res) {
   const kosong = () => res.status(200).json({ niat: null });
   if (terlaluBanyak(req, 'niat', 80, 10 * 60 * 1000)) return kosong();
@@ -170,6 +197,25 @@ async function tentukanNiat(req, res) {
     .filter(m => m && typeof m.content === 'string')
     .map(m => (m.role === 'assistant' ? 'AI' : 'Pengguna') + ': ' + m.content.slice(0, m.role === 'assistant' ? 500 : 300)).join('\n');
   const adaFoto = b.adaFoto === true, adaFile = b.adaFile === true;
+  // Jalur utama: penentu maksud di maksud.js (berbasis makna). Bila gagal, lanjut ke jalur cadangan di bawah.
+  try {
+    const riwayatMaksud = (Array.isArray(b.konteks) ? b.konteks : []).slice(-3)
+      .filter(m => m && typeof m.content === 'string')
+      .map(m => ({ r: m.role === 'assistant' ? 'assistant' : 'user', t: m.content }));
+    const m = await tentukanMaksud({
+      pesan,
+      riwayat: riwayatMaksud,
+      adaFoto,
+      dokumen: adaFile ? { nama: String(b.namaFile || 'berkas'), jenis: 'berkas' } : null,
+      coding: b.coding === true,
+      menungguGambar: b.menungguGambar === true,
+      tz: b.tz
+    });
+    if (m) {
+      const hasil = niatDariMaksud(m, b, pesan);
+      if (DAFTAR_NIAT.includes(hasil.niat)) return res.status(200).json(hasil);
+    }
+  } catch (e) { /* jatuh ke cadangan */ }
   const info = [
     'Foto terlampir: ' + (adaFoto ? 'ya' : 'tidak'),
     'File terlampir: ' + (adaFile ? 'ya (' + String(b.namaFile || 'berkas').replace(/[\r\n"]/g, ' ').slice(0, 60) + ')' : 'tidak'),
@@ -248,6 +294,22 @@ function konteksBerkas(dok, daftar) {
   ];
   return out.join('\n');
 }
+
+// ===== JALUR MODEL: alasan gagal yang jelas + lewati sementara jalur yang baru saja gagal =====
+const ALASAN_GAGAL = { waktu: 'kehabisan waktu', dibatasi: 'sedang dibatasi (terlalu banyak permintaan)', ditolak: 'tidak bisa diakses', sibuk: 'sedang sibuk', kosong: 'tidak mengembalikan jawaban', galat: 'gagal merespons' };
+const JEDA_LEWATI = { waktu: 60000, dibatasi: 120000, ditolak: 300000, sibuk: 30000 };
+const _jalurGagal = globalThis.__fJalurGagal || (globalThis.__fJalurGagal = new Map());
+function alasanDariStatus(s) { return s === 429 ? 'dibatasi' : (s === 401 || s === 402 || s === 403) ? 'ditolak' : s >= 500 ? 'sibuk' : 'galat'; }
+function jalurDilewati(kunci) {
+  const g = _jalurGagal.get(kunci);
+  if (!g) return false;
+  const jeda = JEDA_LEWATI[g.alasan];
+  if (jeda && Date.now() - g.t < jeda) return true;
+  _jalurGagal.delete(kunci);
+  return false;
+}
+function catatGagal(kunci, alasan) { if (JEDA_LEWATI[alasan]) _jalurGagal.set(kunci, { alasan, t: Date.now() }); }
+function catatBerhasil(kunci) { _jalurGagal.delete(kunci); }
 
 // ===== ISOLASI PROYEK: jangan mengaitkan berkas atau topik lama dengan permintaan baru yang berbeda =====
 const RE_RUJUK = /\b(tadi|itu|tersebut|barusan|yang sama|file ini|berkas ini|lanjut\w*|revisi|sebelumnya|di atas)\b/i;
@@ -388,7 +450,7 @@ function rapikanBerkas(teks, fmt) {
   const target = fmt === 'pptx' ? 'docx' : fmt;
   const bisaDiganti = new Set(['docx', 'xlsx', 'pdf', 'csv', 'txt', 'md']);
   return String(teks).replace(re, (_, nama) => {
-    const mm = /^(.*?)(?:\.([A-Za-z0-9]{1,5}))?$/.exec(String(nama).trim());
+    const mm = /^(.*?)(?:\.([A-Za-z0-9_]{1,16}))?$/.exec(String(nama).trim());
     const dasar = (mm && mm[1]) || 'dokumen';
     let ext = ((mm && mm[2]) || '').toLowerCase();
     if (['pptx', 'ppt', 'odp', 'pages', 'key', 'rtf', 'odt', 'doc'].includes(ext)) ext = 'docx';
@@ -413,7 +475,7 @@ export default async function handler(req, res) {
   const kuotaChat = await cekKuota(req, 'chat');
   if (!kuotaChat.ok) return res.status(429).json({ reply: kuotaChat.pesan });
   const modeAktif = !!(req.body && req.body.aktivitas === true);
-  let _percobaan = 0, _aktAkhir = '';
+  let _percobaan = 0, _aktAkhir = '', _alasanGagal = '', _cadanganTampil = 0, _modeKode = false;
   function kepalaSSE() { if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' }); }
   // Kabar aktivitas NYATA: hanya dikirim saat tahap itu benar-benar berjalan.
   function aktivitas(teks) {
@@ -422,6 +484,12 @@ export default async function handler(req, res) {
     if (t === _aktAkhir) return;
     _aktAkhir = t;
     try { kepalaSSE(); res.write(`data: ${JSON.stringify({ aktivitas: t })}\n\n`); } catch {}
+  }
+  // Percobaan pertama memakai label biasa; percobaan berikutnya menyebut alasan jalur sebelumnya gagal (maksimal 2 kali ditampilkan).
+  function aktivitasPercobaan(labelPertama) {
+    if (_percobaan++ === 0) return aktivitas(labelPertama);
+    if (_cadanganTampil++ >= 2) return;
+    aktivitas(_alasanGagal ? 'Jalur sebelumnya ' + (ALASAN_GAGAL[_alasanGagal] || 'gagal') + ', mencoba jalur cadangan' : 'Mencoba jalur cadangan');
   }
   // Balasan akhir: JSON biasa, atau satu kejadian "final" bila klien meminta kabar aktivitas.
   function kirimBalasan(obj) {
@@ -594,16 +662,44 @@ KEJUJURAN ISI BERKAS (wajib):
     const tanyaSholat = RE_SHOLAT_NAMA.test(_tq) && RE_SHOLAT_WAKTU.test(_tq);
     const lokPengguna = lokasiPengguna(body.lokasi);
     const pakaiDataLokasi = (tanyaCuaca || tanyaSholat) && !modeFile && !body.image && !RE_SEBUT_KOTA.test(_tq) && !!lokPengguna;
+    // ===== AGENT: pertanyaan teknis diverifikasi lewat pencarian web (api/index.js) =====
+    const teknisSekarang = terlihatTeknis(_tq, { coding: body.coding === true, niat });
+    const intenBerkas = niat ? (niat === 'buat_file' || niat === 'perbaiki_file') : RE_FILE.test(_tq);
+    const mintaBerkasSekarang = !!dok || intenBerkas || niat === 'gambar';
+    if (teknisSekarang && !mintaBerkasSekarang && !body.image && !pakaiDataLokasi && !tanyaCuaca && !tanyaSholat) {
+      req.__kuotaOk = true;
+      return await agentHandler(req, res);
+    }
+    const agenFile = teknisSekarang && intenBerkas && !dok && !body.image && !pakaiDataLokasi;
+    let korpusAgen = '';
     let hasilCari = [];
     const firecrawlKey = (process.env.FIRECRAWL_API_KEY || '').trim();
-    if (firecrawlKey && !modeCariUI && !pakaiDataLokasi && (paksaCari || (!hanyaTanyaWaktu(teksTanya) && (niat === 'cari_web' || ((!niat || niat === 'chat') && perluCari(teksTanya)))))) {
+    if (!modeCariUI && !pakaiDataLokasi && !agenFile && (paksaCari || (!hanyaTanyaWaktu(teksTanya) && (niat === 'cari_web' || ((!niat || niat === 'chat') && perluCari(teksTanya)))))) {
       const mKutip = /^\s*\[Membalas: "([\s\S]*?)"\]\n/.exec(String(lastText));
       const kueriCadangan = (mKutip && teksTanya.trim().length < 60) ? (mKutip[1].replace(/\s+/g, ' ').slice(0, 120) + ' ' + teksTanya.trim()) : teksTanya;
       aktivitas('Mencari di web: ' + String(kueriAI || kueriCadangan).replace(/\s+/g, ' ').slice(0, 70));
-      hasilCari = await cariWeb(kueriAI || kueriCadangan, firecrawlKey);
+      const kueriFinal = kueriAI || kueriCadangan;
+      // Jalur utama: sumber terkini gratis di _web.js (berita, skor, kurs, cuaca, dan lainnya) dengan label keandalan.
+      let sumberWeb = [];
+      try { sumberWeb = await cariTerkiniWeb(kueriFinal, { lokasi: lokPengguna, firecrawlKey: firecrawlKey || undefined }); } catch (e) { sumberWeb = []; }
+      if (sumberWeb.length) {
+        hasilCari = sumberWeb.slice(0, 8).map(h => ({
+          title: String(h.title || h.url || '').slice(0, 160),
+          url: String(h.url || ''),
+          snippet: ((h.kelas ? '[' + h.kelas + '] ' : '') + String(h.snippet || '')).replace(/\s+/g, ' ').slice(0, 900)
+        })).filter(h => h.url);
+      }
+      // Cadangan: Firecrawl bila kunci tersedia dan sumber gratis kosong.
+      if (!hasilCari.length && firecrawlKey) hasilCari = await cariWeb(kueriFinal, firecrawlKey);
       aktivitas(hasilCari.length ? 'Membaca ' + hasilCari.length + ' hasil pencarian' : 'Pencarian web tidak menemukan hasil yang relevan');
       if (hasilCari.length) cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: konteksCari(hasilCari, tanggalSingkat(body.tz)) });
       else cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: 'PENCARIAN WEB sudah dilakukan tetapi tidak menemukan hasil yang relevan. Jangan menjawab fakta terkini (skor, pencetak gol, klub pemain, jabatan, harga) dari ingatan: katakan belum menemukan datanya dan sarankan pengguna menyebut detail seperti nama tim, tanggal, atau kompetisi.' });
+    }
+    if (agenFile) {
+      const v = await verifikasiTeknis(_tq, riwayatTersaring.map(m => m.content).join(' '), aktivitas);
+      if (v.status !== 'ok') return kirimBalasan({ reply: v.pesan, sumber: [] });
+      korpusAgen = v.korpus + ' ' + _tq;
+      cleanMsgs.splice(cleanMsgs.length - 1, 0, { role: 'system', content: v.teks });
     }
     const SUMBER = daftarSumber(hasilCari);
     // ===== DATA LOKASI NYATA (cuaca dan jadwal sholat) =====
@@ -729,25 +825,30 @@ KEJUJURAN ISI BERKAS (wajib):
     async function tryOpenAI(url, key, model, timeoutMs, extraHeaders = {}) {
       const sisaWaktu = T0 + 55000 - Date.now();
       if (sisaWaktu < 4000) return { ok: false };
-      aktivitas(_percobaan++ === 0 ? 'Menyusun jawaban' : 'Mencoba jalur cadangan');
-      const tmo = Math.min(modeFile ? timeoutMs * 2.5 : timeoutMs, sisaWaktu);
+      const kunciJalur = url + '|' + model;
+      if (jalurDilewati(kunciJalur)) return { ok: false, lewati: true };
+      aktivitasPercobaan('Menyusun jawaban');
+      const tmo = Math.min((modeFile || _modeKode) ? timeoutMs * 2.5 : timeoutMs, sisaWaktu);
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), tmo);
       try {
         const r = await fetch(url, {
           method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`, ...extraHeaders },
-          body: JSON.stringify({ model, messages: cleanMsgs, temperature: hasilCari.length ? 0.2 : (modeFile ? 0.2 : 0.4), max_tokens: modeFile ? (dok ? 6000 : 4000) : 1600, stream: isStream })
+          body: JSON.stringify({ model, messages: cleanMsgs, temperature: hasilCari.length ? 0.2 : (modeFile ? 0.2 : 0.4), max_tokens: modeFile ? (dok ? 6000 : 4000) : (_modeKode ? 4000 : 1600), stream: isStream })
         });
         clearTimeout(timer);
-        if (!r.ok) return { ok: false };
+        if (!r.ok) { _alasanGagal = alasanDariStatus(r.status); catatGagal(kunciJalur, _alasanGagal); return { ok: false }; }
         if (!isStream) {
           const d = await r.json();
           const text = d?.choices?.[0]?.message?.content?.trim() || '';
-          return { ok: !!text, text };
+          if (!text) { _alasanGagal = 'kosong'; return { ok: false }; }
+          catatBerhasil(kunciJalur);
+          return { ok: true, text };
         }
+        catatBerhasil(kunciJalur);
         return { ok: true, stream: r.body };
-      } catch (e) { clearTimeout(timer); return { ok: false }; }
+      } catch (e) { clearTimeout(timer); _alasanGagal = (e && e.name === 'AbortError') ? 'waktu' : 'galat'; catatGagal(kunciJalur, _alasanGagal); return { ok: false }; }
     }
 
     async function sendStream(streamBody) {
@@ -789,6 +890,7 @@ KEJUJURAN ISI BERKAS (wajib):
         text = text.replace(/\[\[FILE:\s*nama[-_ ]?(?:berkas|file)[^\]]*\]\][\s\S]*?(?:\[\[\/FILE\]\]|$)/gi, '').replace(/\[Berkas dibuat:[^\]]*\]/g, '').replace(/\n{3,}/g, '\n\n').trim();
         if (text) text = text.charAt(0).toUpperCase() + text.slice(1);
       }
+      if (korpusAgen && typeof text === 'string' && text.includes('[[FILE:')) text += catatanVerifikasiFile(text, korpusAgen);
       if (typeof text === 'string' && text.includes('[[FILE:')) text = rapikanBerkas(text, formatMinta);
       if (isStream) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
@@ -813,6 +915,7 @@ KEJUJURAN ISI BERKAS (wajib):
     const modeCoding = modeCodingManual || !!dok || (niat ? niat === 'kode' : looksLikeCode);
 
     if (modeCoding) {
+      _modeKode = true;
       cleanMsgs.splice(1, 0, { role: 'system', content: [
         'MODE CODING (aktif). Bertindaklah sebagai software engineer senior yang teliti.',
         '- Pahami tujuan serta lingkungan (bahasa, framework, versi) dari konteks. Bila informasi penting hilang dan tidak aman diasumsikan, tanyakan satu hal paling penting; selain itu pakai asumsi paling umum dan sebutkan asumsinya.',
@@ -831,7 +934,9 @@ KEJUJURAN ISI BERKAS (wajib):
       const cobaCoding = async (url, key, model, timeoutMs) => {
         const sisa = T0 + 55000 - Date.now();
         if (sisa < 4000) return { ok: false };
-        aktivitas(_percobaan++ === 0 ? 'Menulis kode' : 'Mencoba jalur cadangan');
+        const kunciJalur = url + '|' + model;
+        if (jalurDilewati(kunciJalur)) return { ok: false, lewati: true };
+        aktivitasPercobaan('Menulis kode');
         const c = new AbortController();
         const t = setTimeout(() => c.abort(), Math.min(timeoutMs, sisa));
         try {
@@ -842,14 +947,16 @@ KEJUJURAN ISI BERKAS (wajib):
           });
           clearTimeout(t);
           if (!r.ok) {
-            void 0;
+            _alasanGagal = alasanDariStatus(r.status); catatGagal(kunciJalur, _alasanGagal);
             return { ok: false, stop: r.status === 401 || r.status === 402 || r.status === 403 };
           }
           const d = await r.json();
           let text = d?.choices?.[0]?.message?.content || '';
           text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').trim();
-          return { ok: !!text, text };
-        } catch (e) { clearTimeout(t); return { ok: false }; }
+          if (!text) { _alasanGagal = 'kosong'; return { ok: false }; }
+          catatBerhasil(kunciJalur);
+          return { ok: true, text };
+        } catch (e) { clearTimeout(t); _alasanGagal = (e && e.name === 'AbortError') ? 'waktu' : 'galat'; catatGagal(kunciJalur, _alasanGagal); return { ok: false }; }
       };
       const daftarCoding = [
         ['OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1/chat/completions',     ['z-ai/glm-5.2:free'],                          20000],

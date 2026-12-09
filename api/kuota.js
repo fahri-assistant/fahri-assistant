@@ -127,6 +127,12 @@ export async function cekKuota(req, jenis) {
   return { ok: true };
 }
 
+// Pengenal pengguna untuk fitur lain (misalnya memori agent): 'u<uid>' bila login, 'ip<alamat>' bila tamu.
+export async function idPengguna(req) {
+  const uid = await uidDariToken(req);
+  return uid ? 'u' + uid : 'ip' + ipDari(req).replace(/[^0-9a-fA-F:.]/g, '');
+}
+
 // ---------- Endpoint /api/kuota (kompatibel dengan aplikasi versi lama) ----------
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
