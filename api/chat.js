@@ -508,7 +508,9 @@ export default async function handler(req, res) {
     const teksTanya = String(lastText).replace(/^\s*\[Membalas: "[\s\S]*?"\]\n/, ''); // pesan pengguna tanpa kutipan balasan
     const kueriAI = typeof body.kueri === 'string' ? body.kueri.replace(/[\r\n]+/g, ' ').trim().slice(0, 200) : '';
     // Niat hasil penentu AI (dikirim aplikasi). Kosong = penentu gagal, pakai aturan kata kunci lama sebagai cadangan.
-    const niat = ['chat', 'kode', 'cari_web', 'buat_file', 'perbaiki_file', 'tanya_foto'].includes(body.niat) ? body.niat : '';
+    let niat = ['chat', 'kode', 'cari_web', 'buat_file', 'perbaiki_file', 'tanya_foto'].includes(body.niat) ? body.niat : '';
+    // Membuat aplikasi/program dengan banyak berkas hanya untuk mode Coding. Di mode chat, cukup dijawab biasa (tidak membuat berkas).
+    if (niat === 'buat_file' && body.coding !== true && /\b(aplikasi|app|website|program|editor|fitur|game)\b/i.test(String(teksTanya)) && !/\b(docx|pdf|xlsx|csv|word|excel|surat|laporan|proposal|cv)\b/i.test(String(teksTanya))) niat = 'chat';
     const modeCariUI = body.modeCari === 'mati';
     const paksaCari = body.forceSearch === true;
     if (!lastText) return kirimBalasan({ reply: 'Halo! Mau tanya apa?' });
@@ -634,7 +636,8 @@ KEJUJURAN ISI BERKAS (wajib):
 
     const RE_FILE = /\b(file|berkas|dokumen|docx|word|pdf|excel|xlsx|xls|csv|spreadsheet|lembar kerja|unduh|download|surat|laporan|proposal|cv|resume|makalah|rpp|notulen|invoice|faktur|kontrak|template|tabel)\b/i;
     const terakhirAI = riwayatTersaring.filter(m => m.role === 'assistant').pop();
-    const modeFile = !!dok || (niat ? (niat === 'buat_file' || niat === 'perbaiki_file') : RE_FILE.test(String(teksTanya))) || !!(terakhirAI && (terakhirAI.content.includes('[[FILE:') || terakhirAI.content.includes('[Berkas dibuat:'))) || daftarBerkas.some(b => b.status !== 'tidak');
+    const RE_BUAT_JADI = /\b(buat(?:kan|in)?|bikin(?:in)?|tulis(?:kan)?|hasilkan|generate|rancang(?:kan)?)\b[^.?!\n]{0,80}\b(file|berkas|aplikasi|app|website|web|program|proyek|project|editor|fitur)\b/i;
+    const modeFile = !!dok || (niat ? (niat === 'buat_file' || niat === 'perbaiki_file') : RE_FILE.test(String(teksTanya))) || !!(terakhirAI && (terakhirAI.content.includes('[[FILE:') || terakhirAI.content.includes('[Berkas dibuat:'))) || daftarBerkas.some(b => b.status !== 'tidak') || (body.coding === true && RE_BUAT_JADI.test(String(teksTanya)));
 
     const RE_MINTA_BERKAS = /(silakan|mohon|tolong)\s+(kirim|kirimkan|lampirkan|unggah|sebutkan|tempel)[^.\n]{0,70}(isi|berkas|file)|belum\s+(disertakan|dikirim|ada)[^.\n]{0,40}(isi|berkas|file)|saya\s+(memerlukan|butuh)\s+(isi|berkas)/i;
     const riwayatBersih = dok ? riwayatTersaring.filter(m => !(m.role === 'assistant' && RE_MINTA_BERKAS.test(m.content))) : riwayatTersaring;
@@ -665,8 +668,7 @@ KEJUJURAN ISI BERKAS (wajib):
     // ===== AGENT: pertanyaan teknis diverifikasi lewat pencarian web (api/index.js) =====
     const teknisSekarang = terlihatTeknis(_tq, { coding: body.coding === true, niat });
     const intenBerkas = niat ? (niat === 'buat_file' || niat === 'perbaiki_file') : RE_FILE.test(_tq);
-    // Permintaan membuat berkas, aplikasi, atau program jadi (walau niatnya terbaca 'kode'): jangan dialihkan ke agen pencarian dokumentasi.
-    const RE_BUAT_JADI = /\b(buat(?:kan|in)?|bikin(?:in)?|tulis(?:kan)?|hasilkan|generate|rancang(?:kan)?)\b[^.?!\n]{0,80}\b(file|berkas|aplikasi|app|website|web|program|proyek|project|editor|fitur)\b/i;
+    // Permintaan membuat aplikasi/program/berkas jadi: di mode chat cukup dijawab biasa (tanpa agen pencarian); di mode coding dibuatkan berkasnya.
     const mintaBuatJadi = RE_BUAT_JADI.test(_tq);
     const mintaBerkasSekarang = !!dok || intenBerkas || niat === 'gambar' || mintaBuatJadi;
     if (teknisSekarang && !mintaBerkasSekarang && !body.image && !pakaiDataLokasi && !tanyaCuaca && !tanyaSholat) {
