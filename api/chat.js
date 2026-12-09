@@ -665,7 +665,10 @@ KEJUJURAN ISI BERKAS (wajib):
     // ===== AGENT: pertanyaan teknis diverifikasi lewat pencarian web (api/index.js) =====
     const teknisSekarang = terlihatTeknis(_tq, { coding: body.coding === true, niat });
     const intenBerkas = niat ? (niat === 'buat_file' || niat === 'perbaiki_file') : RE_FILE.test(_tq);
-    const mintaBerkasSekarang = !!dok || intenBerkas || niat === 'gambar';
+    // Permintaan membuat berkas, aplikasi, atau program jadi (walau niatnya terbaca 'kode'): jangan dialihkan ke agen pencarian dokumentasi.
+    const RE_BUAT_JADI = /\b(buat(?:kan|in)?|bikin(?:in)?|tulis(?:kan)?|hasilkan|generate|rancang(?:kan)?)\b[^.?!\n]{0,80}\b(file|berkas|aplikasi|app|website|web|program|proyek|project|editor|fitur)\b/i;
+    const mintaBuatJadi = RE_BUAT_JADI.test(_tq);
+    const mintaBerkasSekarang = !!dok || intenBerkas || niat === 'gambar' || mintaBuatJadi;
     if (teknisSekarang && !mintaBerkasSekarang && !body.image && !pakaiDataLokasi && !tanyaCuaca && !tanyaSholat) {
       req.__kuotaOk = true;
       return await agentHandler(req, res);

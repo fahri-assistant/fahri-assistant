@@ -17,6 +17,7 @@ const PROMPT = [
   '- "gambar": pengguna ingin dibuatkan gambar/ilustrasi/foto/logo/poster BARU dari deskripsi. Berlaku walau tidak memakai kata "gambar" (misalnya "aku butuh logo untuk warung kopiku", "kayak apa ya kucing persia di salju? visualkan").',
   '- "edit_foto": HANYA bila ada foto terlampir dan pengguna ingin foto itu DIUBAH (warna, objek, gaya, latar, kualitas). Bila hanya bertanya tentang isi foto, itu "chat".',
   '- "file_buat": pengguna menginginkan hasil berupa FILE yang bisa diunduh atau dicetak/dikirim (surat, laporan, CV, proposal, tabel/Excel, PDF, Word, data, kode sebagai file), baik diminta langsung maupun tersirat (misalnya "aku mau print", "buat versi yang bisa kukirim ke atasan", "jadikan file", "simpan jadi dokumen").',
+  '- Permintaan membuat aplikasi, website, editor, atau program lengkap dengan banyak berkas (misalnya "buatkan semua file untuk aplikasi edit foto") adalah "file_buat" dengan format "kode", walaupun mengandung kata kode atau pemrograman.',
   '- "file_perbaiki": HANYA bila ada dokumen terlampir dan pengguna ingin file itu diperiksa, diperbaiki, dirapikan, diubah, dilengkapi, diterjemahkan, atau dibuatkan versi baru.',
   '- "file_tanya": HANYA bila ada dokumen terlampir dan pengguna hanya bertanya, meminta ringkasan, penjelasan, atau analisis isinya tanpa meminta file hasil.',
   '',
@@ -53,6 +54,7 @@ const PROMPT = [
   '"siapa juara liga inggris semalam?" -> {"aksi":"chat","cari":true,"coding":false,"format":"","prompt_gambar":"","prompt_edit":""}',
   '"kenapa muncul TypeError: x is not a function?" -> {"aksi":"chat","cari":false,"coding":true,"format":"","prompt_gambar":"","prompt_edit":""}',
   '(riwayat: asisten baru menulis surat lamaran) "oke, jadiin file word ya" -> {"aksi":"file_buat","cari":false,"coding":false,"format":"docx","prompt_gambar":"","prompt_edit":""}',
+  '"buatkan semua file untuk aplikasi edit foto lengkap dengan fiturnya" -> {"aksi":"file_buat","cari":false,"coding":true,"format":"kode","prompt_gambar":"","prompt_edit":""}',
   '"makasih ya!" -> {"aksi":"chat","cari":false,"coding":false,"format":"","prompt_gambar":"","prompt_edit":""}'
 ].join('\n');
 
