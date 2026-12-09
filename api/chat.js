@@ -616,7 +616,7 @@ KEJUJURAN ISI BERKAS (wajib):
 - Data yang dibutuhkan tetapi belum diketahui ditulis sebagai penanda jelas dalam kurung siku, misalnya [Nama Lengkap], [Alamat], [Tanggal], [Jumlah]. Jangan diisi dengan contoh karangan. Pakai data pengguna yang sudah muncul di percakapan.
 - Contoh atau angka ilustrasi harus diberi label (contoh). Daftar pustaka hanya berisi sumber yang kamu yakini nyata; bila tidak yakin, jangan membuat referensi dan katakan referensi perlu ditambahkan pengguna.
 - Fakta yang bisa berubah hanya ditulis bila ada di hasil pencarian atau pernah disebut pengguna; selain itu beri penanda [perlu diverifikasi].
-- Jangan menahan pengguna dengan banyak pertanyaan: buat berkas selengkap mungkin dengan penanda, lalu satu kalimat di luar blok menyebut bagian yang perlu diisi.
+- Jangan menahan pengguna dengan banyak pertanyaan: buat berkas selengkap mungkin dengan penanda, lalu satu kalimat di luar blok menyebut bagian yang perlu diisi. Dilarang bertanya tentang platform, framework, atau detail teknis untuk permintaan pembuatan aplikasi atau berkas: pilih default yang masuk akal, buat sekarang, dan sebut asumsinya.
 - Sebelum mengirim, pastikan ekstensi berkas sesuai format yang diminta dan isinya sesuai ekstensinya (docx dan pdf berisi Markdown, xlsx dan csv berisi tabel, json berisi JSON valid).
 - Jika pengguna hanya bertanya atau meminta penjelasan biasa, jawab seperti biasa tanpa blok file.
 - Kamu belum dapat membuat file audio, video, atau PowerPoint (pptx). Jelaskan dengan sopan dan tawarkan alternatif (misalnya outline slide dalam docx atau pdf).
@@ -947,7 +947,7 @@ KEJUJURAN ISI BERKAS (wajib):
       _modeKode = true;
       cleanMsgs.splice(1, 0, { role: 'system', content: [
         'MODE CODING (aktif). Bertindaklah sebagai software engineer senior yang teliti.',
-        '- Pahami tujuan serta lingkungan (bahasa, framework, versi) dari konteks. Bila informasi penting hilang dan tidak aman diasumsikan, tanyakan satu hal paling penting; selain itu pakai asumsi paling umum dan sebutkan asumsinya.',
+        '- Pahami tujuan serta lingkungan (bahasa, framework, versi) dari konteks. Untuk permintaan membuat aplikasi atau berkas, JANGAN bertanya balik. Pahami maksud dan tujuannya, pilih pilihan paling umum (misalnya web dengan HTML, CSS, dan JavaScript), buat versi pertama yang lengkap dan langsung bisa dijalankan, lalu sebutkan asumsimu dalam satu kalimat. Pengguna bisa meminta perubahan setelahnya. Hanya bertanya bila permintaannya benar-benar tidak bisa dipahami sama sekali.',
         '- Berikan kode yang lengkap, benar, dan langsung bisa dijalankan. Jangan memakai placeholder seperti "sisanya sama" kecuali pengguna hanya meminta potongan. Untuk perubahan kecil pada kode yang ada, tunjukkan bagian yang berubah beserta konteks secukupnya.',
         '- Selalu beri penanda bahasa pada blok kode (misalnya ```js atau ```python). Satu blok per berkas, dan sebutkan nama berkasnya di kalimat sebelum blok.',
         '- Untuk debugging: jelaskan penyebab utama singkat, lalu perbaikannya, lalu cara memastikan masalahnya sudah beres.',
