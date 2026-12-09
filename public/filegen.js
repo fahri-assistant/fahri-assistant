@@ -26,15 +26,15 @@
   /* ---------- Nama file & parser blok ---------- */
   function bersihNama(n) {
     n = String(n || '').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, '-').trim();
-    var m = n.match(/^(.*?)(?:\.([A-Za-z0-9]{1,5}))?$/);
+    var m = n.match(/^(.*?)(?:\.([A-Za-z0-9_]{1,16}))?$/);
     var base = ((m && m[1]) || 'dokumen').replace(/^\.+/, '').slice(0, 60) || 'dokumen';
     var ext = ((m && m[2]) || '').toLowerCase();
     if (ext === 'doc' || ext === 'rtf' || ext === 'odt' || ext === 'pptx' || ext === 'ppt' || ext === 'odp' || ext === 'pages') ext = 'docx';
     if (ext === 'xls' || ext === 'ods' || ext === 'numbers') ext = 'xlsx';
     if (ext === 'markdown') ext = 'md';
     if (ext === 'htm') ext = 'html';
-    if (!MIME[ext] && !TEKS[ext]) { if (ext) base += '-' + ext; ext = 'txt'; }
-    return { nama: base + '.' + ext, ext: ext };
+    // Ekstensi lain (.material, .fragment, .mcfunction, .glsl, .lang, dll) dipertahankan apa adanya: tidak ada .txt otomatis.
+    return { nama: ext ? base + '.' + ext : base, ext: ext };
   }
 
   /* ---------- Pemeriksaan NYATA isi berkas sebelum ditampilkan ---------- */
